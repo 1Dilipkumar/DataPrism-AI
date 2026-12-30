@@ -396,11 +396,80 @@ def resolve_aggregation(question, context):
 # DETERMINISTIC QUERY ROUTER
 # ---------------------------------------------------------
 
+def resolve_named_distinct_count(question, context):
+
+    text = normalize_text(question)
+
+    match = re.fullmatch(
+        r"(?:how many|count|number of)\s+"
+        r"(?:distinct|unique)\s+(.+?)"
+        r"(?:\s+(?:are there|in total|in the dataset))?",
+        text
+    )
+
+    if not match:
+        return None
+
+    target = match.group(1)
+    candidates = []
+
+    for column in context["schema"]:
+
+        name = normalize_text(column["column_name"])
+
+        plural = (
+            name[:-1] + "ies"
+            if name.endswith("y")
+            else name + "s"
+        )
+
+        variants = {
+            name,
+            plural,
+            name + " values",
+            plural + " values",
+        }
+
+        if name and target in variants:
+            candidates.append(column)
+
+    if not candidates:
+        return None
+
+    if len(candidates) > 1:
+
+        names = ", ".join(
+            c["column_name"] for c in candidates
+        )
+
+        return clarify_plan(
+            f"Multiple matching columns were found: {names}. "
+            "Which column should I use?"
+        )
+
+    name = candidates[0]["column_name"]
+
+    sql = (
+        f"SELECT COUNT(DISTINCT {quote_identifier(name)}) "
+        f"AS {quote_identifier('Distinct ' + name)} "
+        "FROM dataset"
+    )
+
+    return query_plan(sql)
+
+
 def resolve_semantic_query(question, context):
 
     plan = resolve_entity_count(
         question,
         context
+    )
+
+    if plan is not None:
+        return plan
+
+    plan = resolve_named_distinct_count(
+        question, context
     )
 
     if plan is not None:
@@ -448,6 +517,128 @@ def format_value(value):
     return str(value)
 
 
+def generate_verified_insights(result):
+
+    import math
+    from sqlglot import parse_one, exp
+
+    columns = result.get("columns", [])
+    rows = result.get("rows", [])
+
+    if (
+        result.get("truncated")
+        or len(columns) != 2
+        or not 2 <= len(rows) <= 100
+    ):
+        return []
+
+    try:
+        query = parse_one(result.get("sql", ""), read="sqlite")
+
+        if not isinstance(query, exp.Select):
+            return []
+
+        if query.args.get("group") is None:
+            return []
+
+        if any(
+            query.args.get(key) is not None
+            for key in ("limit", "offset", "having")
+        ):
+            return []
+
+        if len(query.expressions) != 2:
+            return []
+
+        metric = query.expressions[1]
+
+        if isinstance(metric, exp.Alias):
+            metric = metric.this
+
+        if not isinstance(
+            metric,
+            (exp.Sum, exp.Avg, exp.Count, exp.Min, exp.Max)
+        ):
+            return []
+
+    except Exception:
+        return []
+
+    values = []
+
+    for row in rows:
+
+        if len(row) != 2 or row[0] is None:
+            return []
+
+        label, value = row
+
+        if (
+            not isinstance(value, (int, float))
+            or isinstance(value, bool)
+            or not math.isfinite(value)
+        ):
+            return []
+
+        values.append((str(label), value))
+
+    if len({label for label, _ in values}) != len(values):
+        return []
+
+    highest = max(v for _, v in values)
+    lowest = min(v for _, v in values)
+
+    if highest == lowest:
+        return [
+            f"All {len(values)} returned groups have "
+            f"the same value of {format_value(highest)}."
+        ]
+
+    leaders = [k for k, v in values if v == highest]
+    lowest_groups = [k for k, v in values if v == lowest]
+
+    insights = []
+
+    if len(leaders) == 1:
+        insights.append(
+            f"{leaders[0]} has the highest returned "
+            f"value at {format_value(highest)}."
+        )
+    else:
+        insights.append(
+            f"{len(leaders)} groups share the highest "
+            f"value of {format_value(highest)}."
+        )
+
+    if len(lowest_groups) == 1:
+        insights.append(
+            f"{lowest_groups[0]} has the lowest returned "
+            f"value at {format_value(lowest)}."
+        )
+
+    insights.append(
+        "The difference between the highest and lowest "
+        f"values is {format_value(highest - lowest)}."
+    )
+
+    if (
+        isinstance(metric, (exp.Sum, exp.Count))
+        and metric.find(exp.Distinct) is None
+        and all(v >= 0 for _, v in values)
+        and len(leaders) == 1
+    ):
+        total = sum(v for _, v in values)
+
+        if total > 0 and math.isfinite(total):
+            insights.append(
+                f"{leaders[0]} represents "
+                f"{highest / total * 100:.2f}% "
+                "of the sum of the returned group values."
+            )
+
+    return insights
+
+
 def format_verified_results(result):
 
     import re
@@ -483,6 +674,125 @@ def format_verified_results(result):
 
         return formatted
 
+    def describe_scalar(column, value):
+
+        from sqlglot import parse_one, exp
+
+        label = friendly_label(column)
+        formatted = display_value(column, value)
+
+        if value is None:
+            return (
+                "The query returned no value (NULL) "
+                "for this calculation."
+            )
+
+        try:
+            query = parse_one(
+                result.get("sql", ""),
+                read="sqlite"
+            )
+
+            expression = query.expressions[0]
+
+            if isinstance(expression, exp.Alias):
+                expression = expression.this
+
+            # Recognize explicitly calculated percentages.
+            percentage_label = bool(re.search(
+                r"\b(?:percentage|percent|pct)\b",
+                label,
+                flags=re.IGNORECASE
+            ))
+
+            scaled = any(
+                isinstance(part, exp.Literal)
+                and part.is_number
+                and part.this in {"100", "100.0"}
+                for multiplication in expression.walk()
+                if isinstance(multiplication, exp.Mul)
+                for part in (
+                    multiplication.this,
+                    multiplication.expression
+                )
+            )
+
+            has_division = any(
+                isinstance(part, exp.Div)
+                for part in expression.walk()
+            )
+
+            if (
+                percentage_label
+                and scaled
+                and has_division
+                and isinstance(value, (int, float))
+            ):
+                return (
+                    f"The calculated {label.lower()} "
+                    f"is {format_value(value)}%."
+                )
+
+            target = expression.this
+
+            if isinstance(expression, exp.Count):
+
+                if isinstance(target, exp.Star):
+                    return f"The query counted {formatted} records."
+
+                if isinstance(target, exp.Distinct):
+                    if (
+                        len(target.expressions) == 1
+                        and isinstance(
+                            target.expressions[0], exp.Column
+                        )
+                    ):
+                        name = friendly_label(
+                            target.expressions[0].name
+                        )
+                        return (
+                            f"There are {formatted} distinct "
+                            f"non-null values in {name}."
+                        )
+
+                if isinstance(target, exp.Column):
+                    return (
+                        f"The count of non-null values in "
+                        f"{friendly_label(target.name)} "
+                        f"is {formatted}."
+                    )
+
+            operations = (
+                (exp.Avg, "average"),
+                (exp.Sum, "sum"),
+                (exp.Min, "minimum"),
+                (exp.Max, "maximum"),
+            )
+
+            for expression_type, operation in operations:
+
+                if isinstance(expression, expression_type):
+
+                    while isinstance(target, exp.Cast):
+                        target = target.this
+
+                    if isinstance(target, exp.Column):
+                        name = friendly_label(target.name)
+                        return (
+                            f"The {operation} of {name} "
+                            f"is {formatted}."
+                        )
+
+                    return (
+                        f"The calculated {operation} "
+                        f"is {formatted}."
+                    )
+
+        except Exception:
+            pass
+
+        return f"The result for {label} is {formatted}."
+
     if not rows:
 
         return (
@@ -501,8 +811,7 @@ def format_verified_results(result):
     if len(rows) == 1 and len(columns) == 1:
 
         lines.append(
-            f"{labels[0]}: "
-            f"{display_value(columns[0], rows[0][0])}."
+            describe_scalar(columns[0], rows[0][0])
         )
 
     # Single record with multiple calculated values.
@@ -559,5 +868,13 @@ def format_verified_results(result):
         lines.append(
             "\nThe query result exceeded the display limit."
         )
+
+    insights = generate_verified_insights(result)
+
+    if insights:
+        lines.extend(["", "KEY INSIGHTS"])
+
+        for insight in insights:
+            lines.append("- " + insight)
 
     return "\n".join(lines)

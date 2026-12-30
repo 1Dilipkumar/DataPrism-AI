@@ -97,17 +97,23 @@ def detect_intent(question):
 
     identity_patterns = [
         r"(?:can you |could you |please )?introduce yourself",
-        r"who are you(?: eclipse(?: ai)?)?",
+        r"who are you(?: (?:dataprism|eclipse)(?: ai)?)?",
         r"what are you",
         r"what is your name",
         r"tell me about yourself",
-        r"what is eclipse(?: ai)?",
+        r"what is (?:dataprism|eclipse)(?: ai)?",
         r"what can you do(?: for me)?",
         r"how can you help me",
         r"how can you assist me",
         r"what are your capabilities",
-        r"what can i do with eclipse(?: ai)?",
+        r"what can i do with (?:dataprism|eclipse)(?: ai)?",
         r"what can you help me with",
+        r"what can dataprism(?: ai)? do",
+        r"how does dataprism(?: ai)? work",
+        r"explain your capabilities(?: and how you can help me analyse a dataset)?",
+        r"what types of data can you analy[sz]e",
+        r"how can you help me analy[sz]e (?:my|a|this) dataset",
+        r"what are your features",
     ]
 
     if any(
@@ -117,8 +123,8 @@ def detect_intent(question):
         return "capabilities"
 
     acknowledgement_patterns = [
-        r"thanks(?: a lot)?(?: eclipse(?: ai)?)?",
-        r"thank you(?: so much)?(?: eclipse(?: ai)?)?",
+        r"thanks(?: a lot)?(?: (?:dataprism|eclipse)(?: ai)?)?",
+        r"thank you(?: so much)?(?: (?:dataprism|eclipse)(?: ai)?)?",
         r"great",
         r"awesome",
         r"perfect",
@@ -137,6 +143,14 @@ def detect_intent(question):
         r"describe (?:my|this|the) dataset",
         r"explain (?:my|this|the) dataset",
         r"what is this dataset about",
+        r"what are the key characteristics of (?:my|this|the) dataset",
+        r"what can you tell me about (?:my|this|the) (?:data|dataset)",
+        r"give me (?:a |an )?(?:brief |detailed )?summary of (?:my|this|the) dataset",
+        r"show me (?:an )?overview of (?:my|this|the) dataset",
+        r"(?:please )?summari[sz]e (?:my|this|the) data",
+        r"what can i analy[sz]e in this dataset",
+        r"help me understand (?:my|this|the) dataset",
+        r"give me (?:some )?insights into (?:my|this|the) dataset",
         r"tell me about (?:my|this|the) data",
         r"give me an overview of (?:my|this|the) dataset",
     ]
@@ -180,6 +194,14 @@ def prepare_history(history):
                 "role": role,
                 "content": content[:1500],
             })
+
+            memory = item.get("analysis_context")
+
+            if role == "assistant" and isinstance(memory, dict):
+                messages[-1]["analysis_context"] = {
+                    "sql": memory["sql"],
+                    "status": "success",
+                }
 
     return messages
 
@@ -278,23 +300,111 @@ def general_response(intent):
 def summarize_dataset(context):
 
     overview = context["overview"]
-
     domain = context["domain"]["domain"]
 
-    return (
-        f"This dataset appears to belong to the "
-        f"{domain} domain. It contains "
-        f"{overview['rows']:,} records and "
-        f"{overview['columns']:,} columns, with "
-        f"{overview['completeness_percentage']}% "
-        f"data completeness. "
-        f"There are {overview['missing_cells']:,} "
-        f"missing cells and "
-        f"{overview['duplicate_rows']:,} duplicate rows. "
-        f"I identified {len(context['measures'])} "
-        f"potential numerical measures and "
-        f"{len(context['dimensions'])} dimensions."
-    )
+    rows = overview["rows"]
+    columns = overview["columns"]
+    missing = overview["missing_cells"]
+    duplicates = overview["duplicate_rows"]
+    completeness = overview["completeness_percentage"]
+
+    schema = context.get("schema", [])
+
+    measures = [
+        str(column["column_name"])
+        for column in schema
+        if column.get("analytical_role") == "measure_candidate"
+        and column.get("structural_type") == "numeric"
+        and not column.get("requires_review")
+    ]
+
+    review = [
+        str(column["column_name"])
+        for column in schema
+        if column.get("requires_review")
+    ]
+
+    dimensions = []
+
+    for item in context.get("dimensions", []):
+        if isinstance(item, str):
+            dimensions.append(item)
+        elif isinstance(item, dict) and item.get("column_name"):
+            dimensions.append(str(item["column_name"]))
+
+    lines = [
+        f"I have identified this as a possible {domain} dataset "
+        f"with {rows:,} records and {columns:,} columns.",
+        "",
+        "DATA QUALITY",
+        f"- Data completeness: {completeness}%.",
+        f"- Missing cells: {missing:,}.",
+        f"- Duplicate rows: {duplicates:,}.",
+    ]
+
+    if not missing and not duplicates:
+        lines.append(
+            "No missing cells or duplicate rows were detected. "
+            "Other data-quality issues may still exist."
+        )
+    else:
+        lines.append(
+            "I recommend reviewing the data quality before "
+            "making important analytical decisions."
+        )
+
+    if measures or dimensions:
+        lines.extend(["", "AVAILABLE ANALYSIS"])
+
+    if measures:
+        lines.append(
+            "- Numerical measures: " + ", ".join(measures[:8]) + "."
+        )
+
+    if dimensions:
+        lines.append(
+            "- Comparison dimensions: " + ", ".join(dimensions[:8]) + "."
+        )
+
+    if review:
+        lines.extend([
+            "",
+            "COLUMNS TO REVIEW",
+            ", ".join(review[:8]) +
+            ". These may require confirmation of their meaning or data type."
+        ])
+
+    lines.extend(["", "WHAT YOU CAN EXPLORE NEXT"])
+
+    suggestions = [
+        "How many records are in this dataset?"
+    ]
+
+    if measures:
+        suggestions.append(
+            f"What is the average {measures[0]}?"
+        )
+
+    if measures and dimensions:
+        suggestions.append(
+            f"Compare average {measures[0]} by {dimensions[0]}."
+        )
+
+    if dimensions:
+        suggestions.append(
+            f"Show the distribution of {dimensions[0]}."
+        )
+
+    for suggestion in suggestions:
+        lines.append("- " + suggestion)
+
+    lines.extend([
+        "",
+        "You can ask questions in natural language. "
+        "I will use your actual data to calculate the results."
+    ])
+
+    return "\n".join(lines)
 
 
 # ---------------------------------------------------------
@@ -414,7 +524,12 @@ SQL RULES:
 31. Use COUNT(*) for record counts and COUNT(DISTINCT ...)
     for unique entities when the schema supports it.
 32. Perform numerical calculations inside SQL.
-33. Return JSON only, without markdown."""
+33. For explicit follow-ups, use supplied previous SQL
+    only as analytical context. Preserve applicable filters
+    and metrics unless the user requests a change.
+34. Never apply previous SQL filters to unrelated questions.
+35. Ask for clarification when a follow-up is ambiguous.
+36. Return JSON only, without markdown."""
 
     payload = {
         "question": question,
@@ -560,12 +675,309 @@ Keep the explanation concise and professional.
 # MAIN CONVERSATIONAL ENGINE
 # ---------------------------------------------------------
 
+def normalize_sql_filter_values(sql, df, question=""):
+
+    from sqlglot import parse, exp
+
+    if not isinstance(sql, str) or not sql.strip():
+        return sql
+
+    # Respect explicitly requested case-sensitive matching.
+    if re.search(
+        r"\b(?:case-sensitive|case sensitive|exact case|"
+        r"exact casing|lowercase|uppercase)\b",
+        question,
+        flags=re.IGNORECASE
+    ):
+        return sql
+
+    try:
+        statements = parse(sql, read="sqlite")
+
+        if len(statements) != 1:
+            return sql
+
+        query = statements[0]
+
+        if not isinstance(query, exp.Select):
+            return sql
+
+        if (
+            query.args.get("joins")
+            or query.args.get("with")
+            or query.args.get("with_")
+            or list(query.find_all(exp.Subquery))
+        ):
+            return sql
+
+        source = (
+            query.args.get("from_")
+            or query.args.get("from")
+        )
+
+        if (
+            source is None
+            or not isinstance(source.this, exp.Table)
+            or source.this.name.casefold() != "dataset"
+        ):
+            return sql
+
+        where = query.args.get("where")
+
+        if where is None:
+            return sql
+
+        changed = False
+
+        for condition in list(where.find_all(exp.EQ)):
+
+            column = condition.this
+            literal = condition.expression
+
+            if (
+                isinstance(column, exp.Literal)
+                and isinstance(literal, exp.Column)
+            ):
+                column, literal = literal, column
+
+            if (
+                not isinstance(column, exp.Column)
+                or not isinstance(literal, exp.Literal)
+                or not literal.is_string
+            ):
+                continue
+
+            if column.table and column.table.casefold() not in {
+                "dataset",
+                source.this.alias_or_name.casefold()
+            }:
+                continue
+
+            names = [
+                name for name in df.columns
+                if str(name).casefold()
+                == column.name.casefold()
+            ]
+
+            if len(names) != 1:
+                continue
+
+            values = [
+                value
+                for value in df[names[0]].dropna().unique()
+                if isinstance(value, str)
+            ]
+
+            requested = literal.this
+
+            # Preserve exact matches.
+            if requested in values:
+                continue
+
+            matches = [
+                value for value in values
+                if value.casefold() == requested.casefold()
+            ]
+
+            # Correct only a unique case-insensitive match.
+            if len(matches) == 1:
+
+                literal.replace(
+                    exp.Literal.string(matches[0])
+                )
+
+                changed = True
+
+        return query.sql(dialect="sqlite") if changed else sql
+
+    except Exception:
+        return sql
+
+
+def get_followup_context(history, dataset_id):
+
+    if dataset_id is None:
+        return None
+
+    for item in reversed(history or []):
+
+        if not isinstance(item, dict):
+            continue
+
+        if item.get("role") != "assistant":
+            continue
+
+        memory = item.get("analysis_context")
+
+        if (
+            isinstance(memory, dict)
+            and memory.get("status") == "success"
+            and memory.get("intent") == "analysis"
+            and memory.get("dataset_id") is not None
+            and str(memory["dataset_id"]) == str(dataset_id)
+            and isinstance(memory.get("sql"), str)
+            and 0 < len(memory["sql"]) <= 12000
+        ):
+            return memory
+
+        # Never jump over a newer unsuccessful analysis.
+        return None
+
+    return None
+
+
+def resolve_contextual_followup(question, df, memory):
+
+    from sqlglot import parse, exp
+
+    match = re.fullmatch(
+        r"\s*(?:what about|how about|and what about|"
+        r"same for|now for)\s+(.+?)\s*[?!.]?\s*",
+        question,
+        flags=re.IGNORECASE
+    )
+
+    if not match or not memory:
+        return None
+
+    target = match.group(1).strip()
+
+    if not target or len(target) > 100:
+        return None
+
+    try:
+
+        statements = parse(memory["sql"], read="sqlite")
+
+        if len(statements) != 1:
+            return None
+
+        query = statements[0]
+
+        if not isinstance(query, exp.Select):
+            return None
+
+        # Restrict deterministic reuse to simple scalar
+        # aggregate queries against the current dataset.
+        allowed = {
+            "expressions", "from", "from_", "where"
+        }
+
+        if any(
+            value for key, value in query.args.items()
+            if key not in allowed
+        ):
+            return None
+
+        source = (
+            query.args.get("from_")
+            or query.args.get("from")
+        )
+
+        if (
+            source is None
+            or not isinstance(source.this, exp.Table)
+            or source.this.name.casefold() != "dataset"
+        ):
+            return None
+
+        if len(query.expressions) != 1:
+            return None
+
+        expression = query.expressions[0]
+
+        if isinstance(expression, exp.Alias):
+            expression = expression.this
+
+        if not isinstance(
+            expression,
+            (exp.Sum, exp.Avg, exp.Count, exp.Min, exp.Max)
+        ):
+            return None
+
+        if list(query.find_all(exp.Subquery)):
+            return None
+
+        where = query.args.get("where")
+
+        if where is None:
+            return None
+
+        def flatten_filters(node):
+
+            if isinstance(node, exp.And):
+                return (
+                    flatten_filters(node.this)
+                    + flatten_filters(node.expression)
+                )
+
+            if isinstance(node, exp.Paren):
+                return flatten_filters(node.this)
+
+            return [node]
+
+        filters = flatten_filters(where.this)
+
+        candidates = []
+
+        for condition in filters:
+
+            if not isinstance(condition, exp.EQ):
+                return None
+
+            column = condition.this
+            literal = condition.expression
+
+            if (
+                not isinstance(column, exp.Column)
+                or not isinstance(literal, exp.Literal)
+                or not literal.is_string
+                or column.name not in df.columns
+            ):
+                continue
+
+            values = df[column.name].dropna().unique()
+
+            matches = [
+                value for value in values
+                if isinstance(value, str)
+                and value.casefold() == target.casefold()
+            ]
+
+            if len(matches) == 1:
+                candidates.append(
+                    (column.name, literal, matches[0])
+                )
+
+        # Do not guess when multiple filters could match.
+        if len(candidates) != 1:
+            return None
+
+        name, literal, value = candidates[0]
+
+        literal.replace(exp.Literal.string(value))
+
+        return {
+            "action": "query",
+            "sql": query.sql(dialect="sqlite"),
+            "message": "",
+            "source": "contextual_deterministic",
+            "context_note": (
+                f"Using the same analysis with {name} = {value}:"
+            ),
+        }
+
+    except Exception:
+        return None
+
+
 def ask_eclipse(
     question,
     df=None,
     dataset_name="Untitled Dataset",
     history=None,
     context=None,
+    dataset_id=None,
 ):
 
     if not isinstance(question, str):
@@ -620,6 +1032,50 @@ def ask_eclipse(
 
     schema = build_schema_context(context)
 
+    memory = get_followup_context(history, dataset_id)
+
+    contextual_request = bool(re.search(
+        r"^\s*(?:what about|how about|and what about|"
+        r"same for|now for)\b",
+        question,
+        flags=re.IGNORECASE
+    ))
+
+    # Keep structured memory scoped to the current dataset.
+    history = [
+        {
+            key: value for key, value in item.items()
+            if key != "analysis_context"
+        }
+        for item in (history or [])
+        if isinstance(item, dict)
+    ]
+
+    followup_plan = None
+
+    if contextual_request:
+
+        if memory is None:
+            return make_response(
+                "Which calculation and filters should I use "
+                "for this follow-up?",
+                intent,
+                status="clarify",
+            )
+
+        followup_plan = resolve_contextual_followup(
+            question, df, memory
+        )
+
+        if len(memory["sql"]) <= 2000:
+
+            for item in reversed(history):
+
+                if item.get("role") == "assistant":
+                    item["analysis_context"] = memory
+                    break
+
+
     previous_sql = None
     previous_error = None
 
@@ -627,13 +1083,16 @@ def ask_eclipse(
 
         try:
 
-            plan = generate_sql_plan(
-                question=question,
-                schema=schema,
-                history=history,
-                previous_sql=previous_sql,
-                previous_error=previous_error,
-            )
+            if attempt == 0 and followup_plan is not None:
+                plan = followup_plan
+            else:
+                plan = generate_sql_plan(
+                    question=question,
+                    schema=schema,
+                    history=history,
+                    previous_sql=previous_sql,
+                    previous_error=previous_error,
+                )
 
             action = plan["action"]
 
@@ -658,7 +1117,11 @@ def ask_eclipse(
                     attempts=attempt,
                 )
 
-            previous_sql = plan.get("sql")
+            previous_sql = normalize_sql_filter_values(
+                plan.get("sql"),
+                df,
+                question=question
+            )
             # Validate requested analytical operations.
             validate_analytical_completeness(
                 question,
@@ -675,6 +1138,9 @@ def ask_eclipse(
                 question,
                 result
             )
+
+            if plan.get("context_note"):
+                answer = plan["context_note"] + "\n\n" + answer
 
             return make_response(
                 answer=answer,
@@ -813,3 +1279,53 @@ def generate_sql_plan(
 def explain_results(question, result):
 
     return format_verified_results(result)
+
+
+# ---------------------------------------------------------
+# REQUEST-SCOPED MODEL ATTRIBUTION
+# ---------------------------------------------------------
+
+from functools import wraps
+from backend.ai_provider import MODEL_ATTEMPTS, MODELS_USED
+
+_tracked_ask_eclipse = ask_eclipse
+
+
+@wraps(_tracked_ask_eclipse)
+def ask_eclipse(*args, **kwargs):
+
+    attempt_token = MODEL_ATTEMPTS.set(())
+    used_token = MODELS_USED.set(())
+
+    try:
+
+        response = _tracked_ask_eclipse(*args, **kwargs)
+
+        attempted = list(
+            dict.fromkeys(MODEL_ATTEMPTS.get())
+        )
+
+        used = list(
+            dict.fromkeys(MODELS_USED.get())
+        )
+
+        response["models_attempted"] = attempted
+        response["models_used"] = used
+
+        if used:
+            response["model"] = MODELS_USED.get()[-1]
+            response["engine"] = "llm_assisted"
+
+        elif attempted:
+            response["model"] = "unavailable"
+            response["engine"] = "provider_error"
+
+        else:
+            response["model"] = "deterministic"
+            response["engine"] = "deterministic"
+
+        return response
+
+    finally:
+        MODEL_ATTEMPTS.reset(attempt_token)
+        MODELS_USED.reset(used_token)

@@ -5,6 +5,7 @@ import logging
 import os
 import time
 import threading
+from contextvars import ContextVar
 import urllib.request
 import urllib.error
 
@@ -33,6 +34,16 @@ CONTEXT_SIZE = 4096
 REQUEST_TIMEOUT = 120
 
 MODEL_LOCK = threading.RLock()
+
+
+MODEL_ATTEMPTS = ContextVar(
+    "dataprism_model_attempts", default=()
+)
+
+MODELS_USED = ContextVar(
+    "dataprism_models_used", default=()
+)
+
 
 
 class AIProviderError(Exception):
@@ -111,6 +122,10 @@ def _generate(
     think=False
 ):
 
+    MODEL_ATTEMPTS.set(
+        MODEL_ATTEMPTS.get() + (model,)
+    )
+
     _prepare_model(model)
 
     start = time.perf_counter()
@@ -145,6 +160,12 @@ def _generate(
         elapsed,
         response.get("eval_count", 0),
         response.get("done_reason", "unknown")
+    )
+
+    actual_model = response.get("model") or model
+
+    MODELS_USED.set(
+        MODELS_USED.get() + (actual_model,)
     )
 
     return answer.strip()

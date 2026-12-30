@@ -599,7 +599,7 @@ def get_conversation_history(
             )
 
         rows = connection.execute("""
-            SELECT role, content
+            SELECT role, content, "response_json"
 
             FROM messages
 
@@ -613,14 +613,50 @@ def get_conversation_history(
             limit,
         )).fetchall()
 
-    return [
-        {
+    import json
+
+    history = []
+
+    for row in reversed(rows):
+
+        item = {
             "role": row["role"],
-            "content": row["content"][:1500],
+            "content": row["content"],
         }
 
-        for row in reversed(rows)
-    ]
+        if row["role"] == "assistant":
+
+            raw_response = row["response_json"]
+
+            if raw_response:
+
+                try:
+                    response = json.loads(raw_response)
+                except (TypeError, ValueError):
+                    response = None
+
+                if isinstance(response, dict):
+
+                    sql = response.get("sql")
+
+                    if (
+                        response.get("status") == "success"
+                        and response.get("intent") == "analysis"
+                        and isinstance(sql, str)
+                        and sql.strip()
+                        and len(sql) <= 12000
+                    ):
+
+                        item["analysis_context"] = {
+                            "sql": sql,
+                            "status": "success",
+                            "intent": "analysis",
+                            "dataset_id": response.get("dataset_id"),
+                        }
+
+        history.append(item)
+
+    return history
 
 
 # =========================================================

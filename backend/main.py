@@ -388,6 +388,7 @@ async def chat_with_eclipse(request: ChatRequest):
             dataset_name=dataset_name,
             history=history,
             context=context,
+            dataset_id=request.dataset_id,
         )
 
         return {
@@ -2112,6 +2113,7 @@ def send_conversation_message(
                     dataset_name=dataset_name,
                     history=history,
                     context=context,
+                    dataset_id=dataset_id,
                 )
 
                 full_response = {
