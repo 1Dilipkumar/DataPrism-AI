@@ -196,6 +196,39 @@ interface ConversationItem extends ChatMessage {
   response?: ChatResponse
 }
 
+function getResponseAttribution(response?: ChatResponse): string | null {
+  if (!response) return null
+
+  if (response.engine === 'deterministic') {
+    return 'Deterministic Engine'
+  }
+
+  if (response.engine === 'provider_error') {
+    return 'AI provider error'
+  }
+
+  const models = Array.isArray(response.models_used)
+    ? [...new Set(response.models_used.filter(
+        (model) => typeof model === 'string' && model.trim()
+      ))]
+    : []
+
+  if (models.length > 0) {
+    return models.join(' + ')
+  }
+
+  if (
+    response.engine === 'llm_assisted' &&
+    typeof response.model === 'string' &&
+    response.model.trim()
+  ) {
+    return response.model
+  }
+
+  return null
+}
+
+
 
 // DataPrism AI animated brand identity
 
@@ -969,14 +1002,14 @@ useEffect(() => {
                 />
 
                 {online
-                  ? 'AI system online'
+                  ? 'Hybrid AI · Online'
                   : 'AI status unavailable'}
 
               </div>
 
               <div className="system-model">
 
-                {aiStatus?.model ?? 'Local AI'}
+                Adaptive model selection
 
               </div>
 
@@ -1376,7 +1409,33 @@ useEffect(() => {
 
                         </div>
 
-                        {/* Interactive analytical results */}
+                        {message.role === 'assistant' &&
+                          getResponseAttribution(message.response) && (
+                            <div
+                              className={`mt-2 inline-flex max-w-full items-center gap-1.5 rounded-md border px-2 py-1 text-xs font-medium ${
+                                message.response?.engine === 'deterministic'
+                                  ? 'border-emerald-500/20 bg-emerald-500/5 text-emerald-400'
+                                  : message.response?.engine === 'provider_error'
+                                    ? 'border-amber-500/20 bg-amber-500/5 text-amber-400'
+                                    : 'border-violet-500/20 bg-violet-500/5 text-violet-300'
+                              }`}
+                              title={
+                                message.response?.models_attempted?.length
+                                  ? `Models attempted: ${message.response.models_attempted.join(' → ')}`
+                                  : undefined
+                              }
+                            >
+                              <span
+                                className="h-1.5 w-1.5 shrink-0 rounded-full bg-current"
+                                aria-hidden="true"
+                              />
+                              <span className="break-all">
+                                {getResponseAttribution(message.response)}
+                              </span>
+                            </div>
+                          )}
+
+                          {/* Interactive analytical results */}
 
 {message.response?.status === 'success' &&
   message.response.result && (
@@ -1541,7 +1600,7 @@ useEffect(() => {
 
                   <span className="composer-model">
 
-                    {aiStatus?.model ?? 'Local AI'}
+                    Adaptive Intelligence
 
                   </span>
 

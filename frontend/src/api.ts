@@ -50,6 +50,9 @@ export interface ChatResponse {
   sql: string | null
   result: QueryResult | null
   model: string
+  engine?: string
+  models_used?: string[]
+  models_attempted?: string[]
   repair_attempts: number
 }
 

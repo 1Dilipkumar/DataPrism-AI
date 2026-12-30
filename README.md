@@ -9,7 +9,7 @@
 ![TypeScript](https://img.shields.io/badge/TypeScript-6-blue)
 ![FastAPI](https://img.shields.io/badge/FastAPI-Backend-009688)
 ![Ollama](https://img.shields.io/badge/AI-Ollama-black)
-![Tests](https://img.shields.io/badge/Regression_Tests-90%2F90-brightgreen)
+![Tests](https://img.shields.io/badge/Regression_Tests-99%2F99-brightgreen)
 ![Status](https://img.shields.io/badge/Deployment-Local-purple)
 
 ## Overview
@@ -344,17 +344,18 @@ processing limit.
 
 ## Automated Testing
 
-The permanent regression suite contains 90 tests across
+The permanent regression suite contains 99 tests across
 five test modules.
 
 | Test suite | Latest recorded result |
 | --- | ---: |
 | Analytical regression | 45/45 |
+| Conditional percentage intelligence | 9/9 |
 | Dataset robustness | 15/15 |
 | Security and concurrency | 16/16 |
 | Storage reliability | 3/3 |
 | AI provider reliability | 11/11 |
-| Total | 90/90 |
+| Total | 99/99 |
 
 Additional development validation:
 
@@ -479,3 +480,13 @@ GitHub: https://github.com/1Dilipkumar
 ---
 
 **DataPrism AI — See Beyond the Data.**
+
+## v2.0.1 Improvements
+
+- Adaptive Intelligence chat interface.
+- Actual response-level AI engine and model attribution.
+- Deterministic conditional percentage calculations.
+- Unknown categorical value clarification.
+- Nine additional permanent regression tests.
+- 99/99 local regression tests passed.
+- Three live percentage intelligence checks passed.

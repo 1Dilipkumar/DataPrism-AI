@@ -177,11 +177,12 @@ Reduced-motion preferences are supported.
 | Test module | Tests |
 | --- | ---: |
 | Analytical regression | 45 |
+| Conditional percentage intelligence | 9 |
 | Dataset robustness | 15 |
 | Security and concurrency | 16 |
 | Storage reliability | 3 |
 | AI reliability | 11 |
-| Total | 90 |
+| Total | 99 |
 
 Tests use synthetic datasets, isolated temporary storage,
 concurrent workers and simulated AI-provider failures.

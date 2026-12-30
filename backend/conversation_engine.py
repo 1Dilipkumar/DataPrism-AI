@@ -1300,6 +1300,174 @@ def resolve_temporal_aggregation(question, df, context):
     return plan
 
 
+def resolve_conditional_percentage(question, df, context):
+    """Resolve explicit whole-dataset categorical percentages."""
+
+    from backend.semantic_engine import (
+        quote_identifier,
+        query_plan,
+        clarify_plan,
+    )
+
+    text = question.strip().rstrip("?").strip()
+
+    # Explicit column/value equality.
+    match = re.fullmatch(
+        r"(?:(?:what (?:percentage|percent)|"
+        r"calculate(?: the)? percentage|"
+        r"show(?: the)? percentage))"
+        r"\s+of\s+(?:all\s+)?(?:records|rows)"
+        r"\s+(?:have|where|with)\s+"
+        r'("[^"]+"|[\w]+(?: [\w]+)*?)'
+        r"\s*(?:=|equal to|equals|is)\s*"
+        r"""('(?:[^']|'')*'|"(?:[^"]|"")*"|[\w-]+)""",
+        text,
+        flags=re.IGNORECASE
+    )
+
+    def find_column(requested):
+        requested = requested.strip().strip('"')
+
+        matches = [
+            name for name in df.columns
+            if str(name).casefold() == requested.casefold()
+        ]
+
+        return matches[0] if len(matches) == 1 else None
+
+    if match:
+
+        requested_column, requested_value = match.groups()
+        name = find_column(requested_column)
+
+        if name is None:
+            return clarify_plan(
+                f"I could not identify a unique column "
+                f"named {requested_column!r}. "
+                "Please confirm the column name."
+            )
+
+    else:
+
+        # Natural-language order status percentages.
+        natural = re.fullmatch(
+            r"(?:what (?:percentage|percent) of "
+            r"(?:all )?orders (?:are|were) ([\w-]+)"
+            r"|(?:calculate |show )?(?:the )?"
+            r"percentage of ([\w-]+) orders)",
+            text,
+            flags=re.IGNORECASE
+        )
+
+        if not natural:
+            return None
+
+        requested_value = (
+            natural.group(1) or natural.group(2)
+        )
+
+        order_id = find_column("OrderID")
+
+        if order_id is None:
+            return None
+
+        status_columns = [
+            name for name in (
+                find_column("OrderStatus"),
+                find_column("Status")
+            )
+            if name is not None
+        ]
+
+        if len(status_columns) != 1:
+            return None
+
+        # Avoid confusing order counts with line-item counts.
+        if (
+            df[order_id].isna().any()
+            or not df[order_id].is_unique
+        ):
+            return clarify_plan(
+                "The dataset may contain multiple records "
+                "per order or missing order identifiers. "
+                "Please confirm whether you want a percentage "
+                "of records or distinct orders."
+            )
+
+        name = status_columns[0]
+
+    if len(requested_value) >= 2:
+        if (
+            requested_value[0] == requested_value[-1]
+            and requested_value[0] in {"'", '"'}
+        ):
+            quote = requested_value[0]
+            requested_value = requested_value[1:-1].replace(
+                quote * 2, quote
+            )
+
+    if df.empty:
+        return clarify_plan(
+            "The dataset has no records. "
+            "A percentage cannot be calculated."
+        )
+
+    values = list(df[name].dropna().unique())
+
+    # Restrict this planner to textual equality conditions.
+    if any(not isinstance(value, str) for value in values):
+        return None
+
+    if requested_value in values:
+        resolved = requested_value
+    else:
+        matches = [
+            value for value in values
+            if value.casefold() == requested_value.casefold()
+        ]
+
+        if len(matches) != 1:
+
+            if len(matches) > 1:
+                return clarify_plan(
+                    f"Multiple values in {name} match "
+                    f"{requested_value!r}. "
+                    "Please specify the exact value."
+                )
+
+            message = (
+                f"No matching value {requested_value!r} "
+                f"was found in {name}. "
+                "Its literal share of all records is 0%. "
+            )
+
+            if 0 < len(values) <= 12:
+                options = ", ".join(
+                    repr(value[:80]) for value in values
+                )
+                message += f"Available values: {options}. "
+
+            message += "Please confirm your intended value."
+
+            return clarify_plan(message)
+
+        resolved = matches[0]
+
+    escaped = resolved.replace("'", "''")
+
+    sql = (
+        "SELECT 100.0 * COUNT(CASE WHEN "
+        f"{quote_identifier(name)} = '{escaped}' "
+        "THEN 1 END) / NULLIF(COUNT(*), 0) "
+        'AS "Percentage" FROM dataset'
+    )
+
+    plan = query_plan(sql)
+    plan["source"] = "percentage_deterministic"
+
+    return plan
+
+
 def resolve_filtered_aggregation(question, df, context):
 
     from backend.semantic_engine import (
@@ -1945,6 +2113,11 @@ def ask_eclipse(
 
         if followup_plan is None:
             followup_plan = resolve_temporal_aggregation(
+                question, df, context
+            )
+
+        if followup_plan is None:
+            followup_plan = resolve_conditional_percentage(
                 question, df, context
             )
 

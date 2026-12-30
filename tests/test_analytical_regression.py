@@ -20,6 +20,8 @@ from backend.analytical_validator import (
 )
 
 
+from unittest.mock import patch
+
 class AnalyticalRegressionTests(unittest.TestCase):
 
     def setUp(self):
@@ -454,6 +456,7 @@ class AnalyticalRegressionTests(unittest.TestCase):
                 "CROSS JOIN dataset AS b"
             )
 
+    @patch("backend.conversation_engine.resolve_conditional_percentage", new=lambda *args, **kwargs: None)
     def test_43_sql_repair_integration(self):
         question = "What percentage of all orders are completed?"
 
@@ -491,6 +494,7 @@ class AnalyticalRegressionTests(unittest.TestCase):
             math.isclose(actual, 100 * 5 / 6, rel_tol=1e-8)
         )
 
+    @patch("backend.conversation_engine.resolve_conditional_percentage", new=lambda *args, **kwargs: None)
     def test_44_persistent_invalid_plan_rejected(self):
         invalid = {
             "action": "query",
@@ -526,6 +530,178 @@ class AnalyticalRegressionTests(unittest.TestCase):
                 "(SELECT * FROM dataset "
                 "WHERE City = 'Mumbai') AS filtered"
             )
+
+
+
+
+class ConditionalPercentageTests(__import__("unittest").TestCase):
+
+    def setUp(self):
+
+        import pandas as pd
+
+        from backend.dataset_engine import understand_dataset
+
+        self.df = pd.DataFrame({
+            "OrderID": [1, 2, 3, 4, 5],
+            "OrderStatus": [
+                "Delivered", "Delivered",
+                "Shipped", "Cancelled", None
+            ],
+            "Department": [
+                "IT", "HR", "IT", "Finance", "HR"
+            ]
+        })
+
+        self.context = understand_dataset(
+            self.df, "Percentage Regression"
+        )
+
+    def ask(self, question, df=None):
+
+        from backend import conversation_engine as chat
+        from backend.dataset_engine import understand_dataset
+
+        data = self.df if df is None else df
+
+        context = (
+            self.context if df is None
+            else understand_dataset(data, "Percentage Test")
+        )
+
+        with patch.object(
+            chat,
+            "generate_sql_plan",
+            side_effect=AssertionError(
+                "Unexpected general SQL planning"
+            )
+        ) as planner:
+
+            result = chat.ask_eclipse(
+                question,
+                df=data,
+                context=context
+            )
+
+        planner.assert_not_called()
+
+        return result
+
+    def assert_percentage(self, question, expected):
+
+        result = self.ask(question)
+
+        self.assertEqual(
+            result.get("status"), "success", result
+        )
+
+        self.assertEqual(
+            result.get("engine"), "deterministic"
+        )
+
+        self.assertAlmostEqual(
+            result["result"]["rows"][0][0],
+            expected
+        )
+
+    def test_01_explicit_percentage(self):
+
+        self.assert_percentage(
+            "What percentage of all records have "
+            "OrderStatus equal to Delivered?",
+            40.0
+        )
+
+    def test_02_case_insensitive_percentage(self):
+
+        self.assert_percentage(
+            "What percentage of all records have "
+            "OrderStatus equal to delivered?",
+            40.0
+        )
+
+    def test_03_cancelled_order_percentage(self):
+
+        self.assert_percentage(
+            "What percentage of all orders are Cancelled?",
+            20.0
+        )
+
+    def test_04_natural_order_percentage(self):
+
+        self.assert_percentage(
+            "Percentage of Delivered orders",
+            40.0
+        )
+
+    def test_05_cross_domain_percentage(self):
+
+        self.assert_percentage(
+            "What percentage of all records have "
+            "Department equal to IT?",
+            40.0
+        )
+
+    def test_06_explicit_where_percentage(self):
+
+        self.assert_percentage(
+            "Calculate the percentage of all rows "
+            "where Department = HR",
+            40.0
+        )
+
+    def test_07_unknown_category_clarification(self):
+
+        result = self.ask(
+            "What percentage of all records have "
+            "OrderStatus equal to Completed?"
+        )
+
+        self.assertNotEqual(
+            result.get("status"), "success"
+        )
+
+        answer = result.get("answer", "")
+
+        self.assertIn("Completed", answer)
+        self.assertIn("Delivered", answer)
+        self.assertIn("0%", answer)
+
+    def test_08_duplicate_order_identifiers(self):
+
+        df = self.df.copy()
+
+        df.loc[1, "OrderID"] = 1
+
+        result = self.ask(
+            "Percentage of Delivered orders",
+            df=df
+        )
+
+        self.assertNotEqual(
+            result.get("status"), "success"
+        )
+
+        self.assertIn(
+            "distinct orders",
+            result.get("answer", "")
+        )
+
+    def test_09_unknown_column_clarification(self):
+
+        result = self.ask(
+            "What percentage of all records have "
+            "UnknownColumn equal to Delivered?"
+        )
+
+        self.assertNotEqual(
+            result.get("status"), "success"
+        )
+
+        self.assertIn(
+            "UnknownColumn",
+            result.get("answer", "")
+        )
 
 
 if __name__ == "__main__":
