@@ -675,6 +675,857 @@ Keep the explanation concise and professional.
 # MAIN CONVERSATIONAL ENGINE
 # ---------------------------------------------------------
 
+def resolve_verified_ranking(question, df, context):
+
+    from backend.semantic_engine import (
+        normalize_text,
+        quote_identifier,
+        query_plan,
+        clarify_plan,
+    )
+
+    from backend.analytical_planner import (
+        get_measure_columns,
+        get_dimension_columns,
+        column_roles,
+        NON_ADDITIVE_ROLES,
+    )
+
+    text = question.strip().rstrip("?").strip()
+
+    match = re.fullmatch(
+        r"(?:(?:show|find|list|give me)\s+)?"
+        r"(?:the\s+)?"
+        r"(top|bottom)\s+(\d+)\s+(.+?)"
+        r"\s+by\s+"
+        r"(total|sum|average|mean|minimum|maximum|min|max|count)"
+        r"\s+(?:of\s+)?(.+)",
+        text,
+        flags=re.IGNORECASE
+    )
+
+    if not match:
+        return None
+
+    direction, limit, dimension, operation, target = (
+        match.groups()
+    )
+
+    direction = direction.casefold()
+    operation = operation.casefold()
+    limit = int(limit)
+
+    if not 1 <= limit <= 100:
+        return clarify_plan(
+            "Please request between 1 and 100 ranking positions."
+        )
+
+    schema = context.get("schema", [])
+
+    def find_column(requested, candidates):
+
+        requested = normalize_text(requested)
+        matches = []
+
+        for column in candidates:
+
+            name = normalize_text(column["column_name"])
+
+            variants = {name, name + "s"}
+
+            if name.endswith("y"):
+                variants.add(name[:-1] + "ies")
+
+            if requested in variants:
+                matches.append(column)
+
+        return matches[0] if len(matches) == 1 else None
+
+    group = find_column(
+        dimension,
+        get_dimension_columns(schema)
+    )
+
+    if not group:
+        return None
+
+    group_name = group["column_name"]
+    group_sql = quote_identifier(group_name)
+
+    if operation == "count":
+
+        if normalize_text(target) not in {"records", "rows"}:
+            return None
+
+        aggregate = "COUNT(*)"
+        label = "Record count"
+
+    else:
+
+        metric = find_column(
+            target,
+            get_measure_columns(schema)
+        )
+
+        if not metric:
+            return None
+
+        metric_name = metric["column_name"]
+
+        if metric_name not in df.columns:
+            return None
+
+        if (
+            not pd.api.types.is_numeric_dtype(
+                df[metric_name].dtype
+            )
+            or pd.api.types.is_bool_dtype(
+                df[metric_name].dtype
+            )
+        ):
+            return clarify_plan(
+                "Please confirm a valid numeric measure "
+                "for this ranking."
+            )
+
+        functions = {
+            "total": "SUM",
+            "sum": "SUM",
+            "average": "AVG",
+            "mean": "AVG",
+            "minimum": "MIN",
+            "min": "MIN",
+            "maximum": "MAX",
+            "max": "MAX",
+        }
+
+        function = functions[operation]
+
+        if (
+            function == "SUM"
+            and column_roles(metric).intersection(
+                NON_ADDITIVE_ROLES
+            )
+        ):
+            return clarify_plan(
+                f"Please confirm whether summing "
+                f"{metric_name} is meaningful."
+            )
+
+        aggregate = (
+            f"{function}({quote_identifier(metric_name)})"
+        )
+
+        label = f"{operation.title()} {metric_name}"
+
+    rank_label = "Rank"
+
+    if group_name.casefold() == rank_label.casefold():
+        rank_label = "Ranking position"
+
+    if label.casefold() == group_name.casefold():
+        label = "Metric value"
+
+    order = "DESC" if direction == "top" else "ASC"
+
+    sql = (
+        "WITH grouped_values AS ("
+        f"SELECT {group_sql} AS group_value, "
+        f"{aggregate} AS metric_value "
+        "FROM dataset "
+        f"WHERE {group_sql} IS NOT NULL "
+        "GROUP BY 1 "
+        f"HAVING {aggregate} IS NOT NULL"
+        "), ranked_values AS ("
+        "SELECT group_value, metric_value, "
+        f"RANK() OVER (ORDER BY metric_value {order}) "
+        "AS ranking_position "
+        "FROM grouped_values"
+        ") SELECT "
+        f"ranking_position AS {quote_identifier(rank_label)}, "
+        f"group_value AS {group_sql}, "
+        f"metric_value AS {quote_identifier(label)} "
+        "FROM ranked_values "
+        f"WHERE ranking_position <= {limit} "
+        "ORDER BY ranking_position ASC, group_value ASC"
+    )
+
+    plan = query_plan(sql)
+
+    plan["source"] = "ranking_deterministic"
+
+    plan["context_note"] = (
+        f"Showing the {direction} {limit} ranking positions. "
+        "Equal values share the same rank, including ties "
+        "at the requested boundary. Groups without a "
+        "calculated value are excluded."
+    )
+
+    return plan
+
+
+def resolve_statistical_query(question, df, context):
+
+    from backend.semantic_engine import (
+        normalize_text,
+        quote_identifier,
+        query_plan,
+        clarify_plan,
+    )
+
+    from backend.analytical_planner import get_measure_columns
+
+    text = question.strip().rstrip("?").strip()
+
+    match = re.fullmatch(
+        r"(?:(?:calculate|show|find|give me|what is)\s+)?"
+        r"(?:the\s+)?"
+        r"(median|population variance|sample variance|"
+        r"population standard deviation|sample standard deviation|"
+        r"variance|standard deviation)"
+        r"\s+(?:of\s+)?(?:the\s+)?(.+)",
+        text,
+        flags=re.IGNORECASE
+    )
+
+    if not match:
+        return None
+
+    operation, target = match.groups()
+
+    operation = operation.casefold()
+    target = normalize_text(target)
+
+    candidates = [
+        column for column in context.get("schema", [])
+        if normalize_text(column["column_name"]) == target
+    ]
+
+    if len(candidates) != 1:
+        return None
+
+    column = candidates[0]
+
+    if column not in get_measure_columns(context["schema"]):
+        return clarify_plan(
+            "Please confirm a valid numerical measure "
+            "before calculating these statistics."
+        )
+
+    if operation in {"variance", "standard deviation"}:
+        return clarify_plan(
+            "Should I calculate the sample or population "
+            + operation + "?"
+        )
+
+    functions = {
+        "median": "dp_median",
+        "population variance": "dp_var_pop",
+        "sample variance": "dp_var_samp",
+        "population standard deviation": "dp_stddev_pop",
+        "sample standard deviation": "dp_stddev_samp",
+    }
+
+    name = column["column_name"]
+    identifier = quote_identifier(name)
+    function = functions[operation]
+
+    label = quote_identifier(
+        operation.title() + " " + name
+    )
+
+    sql = (
+        f"SELECT {function}({identifier}) AS {label} "
+        "FROM dataset"
+    )
+
+    plan = query_plan(sql)
+    plan["source"] = "statistical_deterministic"
+
+    return plan
+
+
+def resolve_period_comparison(question, df, context):
+
+    from backend.semantic_engine import (
+        query_plan,
+        clarify_plan,
+    )
+
+    text = question.strip().rstrip("?").strip()
+
+    metric_pattern = (
+        r"(?:sum|total|average|mean|minimum|"
+        r"maximum|min|max|count)\s+.+?"
+    )
+
+    period_pattern = r"(\d{4}(?:-\d{2})?)"
+
+    comparison = re.fullmatch(
+        r"compare\s+(" + metric_pattern + r")"
+        r"\s+for\s+" + period_pattern
+        + r"\s+(?:and|with|versus|vs\.?)\s+"
+        + period_pattern
+        + r"\s+using\s+(.+)",
+        text,
+        flags=re.IGNORECASE
+    )
+
+    growth = re.fullmatch(
+        r"(?:(?:calculate|show|find|what is)\s+)?"
+        r"(?:the\s+)?percentage\s+(?:growth|change)"
+        r"\s+in\s+(" + metric_pattern + r")"
+        r"\s+from\s+" + period_pattern
+        + r"\s+to\s+" + period_pattern
+        + r"\s+using\s+(.+)",
+        text,
+        flags=re.IGNORECASE
+    )
+
+    match = comparison or growth
+
+    if not match:
+        return None
+
+    metric, previous, current, date_column = match.groups()
+
+    if len(previous) != len(current):
+        return clarify_plan(
+            "Please compare periods of the same granularity: "
+            "two months or two years."
+        )
+
+    if previous >= current:
+        return clarify_plan(
+            "Please provide an earlier baseline period "
+            "followed by a later comparison period."
+        )
+
+    previous_plan = resolve_temporal_aggregation(
+        f"{metric} for {previous} using {date_column}",
+        df,
+        context
+    )
+
+    current_plan = resolve_temporal_aggregation(
+        f"{metric} for {current} using {date_column}",
+        df,
+        context
+    )
+
+    for plan in (previous_plan, current_plan):
+
+        if plan is None:
+            return None
+
+        if plan.get("action") != "query":
+            return plan
+
+    previous_sql = previous_plan["sql"]
+    current_sql = current_plan["sql"]
+
+    selections = [
+        f'prior_value AS "Previous value ({previous})"',
+        f'current_value AS "Current value ({current})"',
+        'current_value - prior_value AS "Change"'
+    ]
+
+    if growth:
+
+        selections.append(
+            "CASE WHEN prior_value > 0 "
+            "THEN 100.0 * (current_value - prior_value) "
+            "/ NULLIF(prior_value, 0) "
+            'ELSE NULL END AS "Growth (%)"'
+        )
+
+    sql = (
+        "WITH period_values AS ("
+        f"SELECT ({previous_sql}) AS prior_value, "
+        f"({current_sql}) AS current_value"
+        ") SELECT "
+        + ", ".join(selections)
+        + " FROM period_values"
+    )
+
+    plan = query_plan(sql)
+    plan["source"] = "period_comparison_deterministic"
+
+    if growth:
+
+        plan["context_note"] = (
+            f"Comparing {previous} with {current}. "
+            "Percentage growth is unavailable when the "
+            "baseline is zero or negative, or either "
+            "period has no calculated value."
+        )
+
+    return plan
+
+
+def resolve_temporal_aggregation(question, df, context):
+
+    from backend.semantic_engine import (
+        normalize_text,
+        quote_identifier,
+        query_plan,
+        clarify_plan,
+    )
+
+    from backend.analytical_planner import (
+        get_measure_columns,
+        column_roles,
+        NON_ADDITIVE_ROLES,
+    )
+
+    text = question.strip().rstrip("?").strip()
+
+    prefix = (
+        r"(?:(?:calculate|show|find|give me|what is)\s+)?"
+        r"(?:the\s+)?"
+        r"(sum|total|average|mean|minimum|maximum|min|max|count)"
+        r"\s+(?:of\s+)?(?:the\s+)?(.+?)"
+    )
+
+    grouped = re.fullmatch(
+        prefix + r"\s+by\s+(day|month|quarter|year)"
+        r"\s+using\s+(.+)",
+        text,
+        flags=re.IGNORECASE
+    )
+
+    filtered = re.fullmatch(
+        prefix + r"\s+for\s+(\d{4}(?:-\d{2})?)"
+        r"\s+using\s+(.+)",
+        text,
+        flags=re.IGNORECASE
+    )
+
+    match = grouped or filtered
+
+    if not match:
+        return None
+
+    operation, target, period, date_name = match.groups()
+
+    operation = operation.casefold()
+    period = period.casefold()
+    target = normalize_text(target)
+
+    schema = context.get("schema", [])
+
+    def find_column(name):
+
+        matches = [
+            column for column in schema
+            if normalize_text(column["column_name"])
+            == normalize_text(name)
+        ]
+
+        return matches[0] if len(matches) == 1 else None
+
+    date_column = find_column(date_name)
+
+    if not date_column:
+        return clarify_plan(
+            "Please specify the exact date column "
+            "for this analysis."
+        )
+
+    name = date_column["column_name"]
+
+    if name not in df.columns:
+        return None
+
+    series = df[name]
+    values = series.dropna()
+
+    if values.empty:
+        return clarify_plan(
+            f"{name} contains no available dates."
+        )
+
+    # Accept timezone-naive datetime columns and
+    # unambiguous ISO calendar date strings.
+    if pd.api.types.is_datetime64_any_dtype(series.dtype):
+
+        if getattr(series.dt, "tz", None) is not None:
+            return clarify_plan(
+                "Please confirm the reporting timezone "
+                "before grouping these dates."
+            )
+
+    else:
+
+        valid = values.map(
+            lambda value: isinstance(value, str)
+            and bool(re.fullmatch(
+                r"\d{4}-\d{2}-\d{2}", value
+            ))
+        ).all()
+
+        if not valid:
+            return clarify_plan(
+                f"{name} contains unsupported or ambiguous "
+                "date formats. Normalize dates to YYYY-MM-DD "
+                "before running this analysis."
+            )
+
+        parsed = pd.to_datetime(
+            values,
+            format="%Y-%m-%d",
+            errors="coerce"
+        )
+
+        if parsed.isna().any():
+            return clarify_plan(
+                f"{name} contains invalid calendar dates."
+            )
+
+    date_sql = quote_identifier(name)
+
+    if operation == "count":
+
+        if target not in {"records", "rows"}:
+            return None
+
+        aggregate = 'COUNT(*) AS "Record count"'
+
+    else:
+
+        column = find_column(target)
+
+        if not column:
+            return None
+
+        if column not in get_measure_columns(schema):
+            return clarify_plan(
+                "Please confirm the numerical measure "
+                "for this date-based calculation."
+            )
+
+        functions = {
+            "sum": "SUM",
+            "total": "SUM",
+            "average": "AVG",
+            "mean": "AVG",
+            "minimum": "MIN",
+            "min": "MIN",
+            "maximum": "MAX",
+            "max": "MAX",
+        }
+
+        function = functions[operation]
+
+        if (
+            function == "SUM"
+            and column_roles(column).intersection(
+                NON_ADDITIVE_ROLES
+            )
+        ):
+            return clarify_plan(
+                f"Please confirm whether summing "
+                f"{column['column_name']} is meaningful."
+            )
+
+        metric = quote_identifier(column["column_name"])
+
+        label = quote_identifier(
+            operation.title() + " " + column["column_name"]
+        )
+
+        aggregate = f"{function}({metric}) AS {label}"
+
+    if grouped:
+
+        formats = {
+            "day": "%Y-%m-%d",
+            "month": "%Y-%m",
+            "year": "%Y",
+        }
+
+        if period == "quarter":
+
+            month = f"strftime('%m', {date_sql})"
+
+            period_sql = (
+                f"strftime('%Y', {date_sql}) || '-Q' || "
+                f"CASE WHEN {month} <= '03' THEN '1' "
+                f"WHEN {month} <= '06' THEN '2' "
+                f"WHEN {month} <= '09' THEN '3' "
+                "ELSE '4' END"
+            )
+
+        else:
+
+            period_sql = (
+                f"strftime('{formats[period]}', {date_sql})"
+            )
+
+        sql = (
+            f"SELECT {period_sql} AS "
+            f"{quote_identifier(period.title())}, "
+            f"{aggregate} FROM dataset "
+            f"WHERE {date_sql} IS NOT NULL "
+            f"AND ({period_sql}) IS NOT NULL "
+            "GROUP BY 1 ORDER BY 1"
+        )
+
+    else:
+
+        if len(period) == 7:
+
+            month = int(period[-2:])
+
+            if not 1 <= month <= 12:
+                return clarify_plan(
+                    "Please provide a valid calendar month."
+                )
+
+        if int(period[:4]) == 0:
+            return clarify_plan(
+                "Please provide a valid calendar year."
+            )
+
+        date_format = (
+            "%Y-%m" if len(period) == 7 else "%Y"
+        )
+
+        sql = (
+            f"SELECT {aggregate} FROM dataset "
+            f"WHERE strftime('{date_format}', {date_sql}) "
+            f"= '{period}'"
+        )
+
+    plan = query_plan(sql)
+    plan["source"] = "temporal_deterministic"
+
+    return plan
+
+
+def resolve_filtered_aggregation(question, df, context):
+
+    from backend.semantic_engine import (
+        normalize_text,
+        quote_identifier,
+        query_plan,
+        clarify_plan,
+    )
+
+    from backend.analytical_planner import (
+        get_measure_columns,
+        column_roles,
+        NON_ADDITIVE_ROLES,
+    )
+
+    text = question.strip().rstrip("?").strip()
+
+    match = re.fullmatch(
+        r"(?:(?:calculate|show|find|give me|what is)\s+)?"
+        r"(?:the\s+)?"
+        r"(sum|total|average|mean|minimum|maximum|min|max|count)"
+        r"\s+(?:of\s+)?(?:the\s+)?(.+?)"
+        r"\s+(where|for)\s+(.+)",
+        text,
+        flags=re.IGNORECASE
+    )
+
+    if not match:
+        return None
+
+    operation, target, connector, conditions = match.groups()
+
+    operation = operation.casefold()
+    target = normalize_text(target)
+
+    schema = context.get("schema", [])
+
+    def find_column(name):
+
+        matches = [
+            column for column in schema
+            if normalize_text(column["column_name"])
+            == normalize_text(name.strip().strip('"'))
+        ]
+
+        return matches[0] if len(matches) == 1 else None
+
+    filters = []
+
+    # Natural-language sales filters.
+    natural = re.fullmatch(
+        r"(completed|cancelled|pending|returned)\s+orders"
+        r"(?:\s+in\s+(.+))?",
+        conditions,
+        flags=re.IGNORECASE
+    )
+
+    if natural and connector.casefold() == "for":
+
+        status = (
+            find_column("Status")
+            or find_column("OrderStatus")
+        )
+
+        if not status or not find_column("OrderID"):
+            return None
+
+        filters.append(
+            (status["column_name"], natural.group(1))
+        )
+
+        if natural.group(2):
+
+            city = find_column("City")
+
+            if not city:
+                return None
+
+            filters.append(
+                (city["column_name"], natural.group(2))
+            )
+
+    else:
+
+        # Explicit equality conditions joined by AND.
+        for part in re.split(
+            r"\s+and\s+",
+            conditions,
+            flags=re.IGNORECASE
+        ):
+
+            condition = re.fullmatch(
+                r"(.+?)\s*=\s*(.+)",
+                part.strip()
+            )
+
+            if not condition:
+                return None
+
+            name, value = condition.groups()
+
+            column = find_column(name)
+
+            if not column:
+                return None
+
+            value = value.strip()
+
+            if (
+                len(value) >= 2
+                and value[0] == value[-1]
+                and value[0] in {"'", '"'}
+            ):
+                quote = value[0]
+                value = value[1:-1].replace(
+                    quote * 2, quote
+                )
+
+            filters.append(
+                (column["column_name"], value)
+            )
+
+    if not filters or len(filters) > 5:
+        return None
+
+    predicates = []
+
+    for name, requested in filters:
+
+        if name not in df.columns:
+            return None
+
+        values = [
+            value for value in df[name].dropna().unique()
+            if isinstance(value, str)
+        ]
+
+        if requested in values:
+            resolved = requested
+
+        else:
+
+            matches = [
+                value for value in values
+                if value.casefold() == requested.casefold()
+            ]
+
+            if len(matches) != 1:
+                return clarify_plan(
+                    f"I could not identify a unique matching "
+                    f"value for {requested!r} in {name}. "
+                    "Please confirm the filter value."
+                )
+
+            resolved = matches[0]
+
+        escaped = resolved.replace("'", "''")
+
+        predicates.append(
+            f"{quote_identifier(name)} = '{escaped}'"
+        )
+
+    if operation == "count":
+
+        if target not in {"rows", "records"}:
+            return None
+
+        aggregate = 'COUNT(*) AS "Filtered record count"'
+
+    else:
+
+        column = find_column(target)
+
+        if not column:
+            return None
+
+        eligible = get_measure_columns(schema)
+
+        if column not in eligible:
+            return None
+
+        functions = {
+            "sum": "SUM",
+            "total": "SUM",
+            "average": "AVG",
+            "mean": "AVG",
+            "minimum": "MIN",
+            "min": "MIN",
+            "maximum": "MAX",
+            "max": "MAX",
+        }
+
+        function = functions[operation]
+
+        if (
+            function == "SUM"
+            and column_roles(column).intersection(
+                NON_ADDITIVE_ROLES
+            )
+        ):
+            return clarify_plan(
+                f"Please confirm whether summing "
+                f"{column['column_name']} is meaningful."
+            )
+
+        name = column["column_name"]
+
+        aggregate = (
+            f"{function}({quote_identifier(name)}) "
+            f"AS {quote_identifier(operation.title() + ' ' + name)}"
+        )
+
+    sql = (
+        f"SELECT {aggregate} FROM dataset WHERE "
+        + " AND ".join(predicates)
+    )
+
+    plan = query_plan(sql)
+    plan["source"] = "filtered_deterministic"
+
+    return plan
+
+
 def normalize_sql_filter_values(sql, df, question=""):
 
     from sqlglot import parse, exp
@@ -1078,6 +1929,32 @@ def ask_eclipse(
 
     previous_sql = None
     previous_error = None
+
+    if not contextual_request:
+
+        followup_plan = resolve_verified_ranking(
+            question, df, context
+        )
+
+        if followup_plan is None:
+            followup_plan = resolve_statistical_query(
+                question, df, context
+            )
+
+        if followup_plan is None:
+            followup_plan = resolve_period_comparison(
+                question, df, context
+            )
+
+        if followup_plan is None:
+            followup_plan = resolve_temporal_aggregation(
+                question, df, context
+            )
+
+        if followup_plan is None:
+            followup_plan = resolve_filtered_aggregation(
+                question, df, context
+            )
 
     for attempt in range(MAX_REPAIR_ATTEMPTS + 1):
 

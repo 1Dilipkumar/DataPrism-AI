@@ -98,6 +98,24 @@ def detect_requirements(question):
     ):
         requirements.add("ascending")
 
+    if re.search(
+        r"\b(?:sum of|calculate the sum|calculate sum)\b",
+        text
+    ):
+        requirements.add("sum")
+
+    if re.search(
+        r"\b(?:minimum|smallest value)\b",
+        text
+    ):
+        requirements.add("minimum")
+
+    if re.search(
+        r"\b(?:maximum|largest value)\b",
+        text
+    ):
+        requirements.add("maximum")
+
     return requirements
 
 
@@ -242,11 +260,34 @@ def validate_analytical_completeness(question, sql):
 
     tree = inspect_sql(sql)
 
+    # For simple SELECT queries, validate the returned
+    # expressions rather than unrelated WHERE or HAVING
+    # calculations. Preserve compatibility with complex
+    # queries containing CTEs or nested SELECT statements.
+    simple_select = (
+        isinstance(tree, exp.Select)
+        and not any(
+            isinstance(node, exp.Select) and node is not tree
+            for node in tree.walk()
+        )
+    )
+
+    search_tree = (
+        exp.Tuple(
+            expressions=[
+                expression.copy()
+                for expression in tree.expressions
+            ]
+        )
+        if simple_select
+        else tree
+    )
+
     missing = []
 
     if "percentage" in requirements:
 
-        if not contains_percentage_calculation(tree):
+        if not contains_percentage_calculation(search_tree):
 
             missing.append(
                 "The user explicitly requested a percentage. "
@@ -260,7 +301,7 @@ def validate_analytical_completeness(question, sql):
 
     if "average" in requirements:
 
-        if tree.find(exp.Avg) is None:
+        if search_tree.find(exp.Avg) is None:
 
             missing.append(
                 "The user requested an average. "
@@ -269,7 +310,7 @@ def validate_analytical_completeness(question, sql):
 
     if "count" in requirements:
 
-        if tree.find(exp.Count) is None:
+        if search_tree.find(exp.Count) is None:
 
             missing.append(
                 "The user requested a count. "
@@ -278,12 +319,52 @@ def validate_analytical_completeness(question, sql):
 
     if "distinct_count" in requirements:
 
-        if not contains_distinct_count(tree):
+        if not contains_distinct_count(search_tree):
 
             missing.append(
                 "The user requested a distinct or unique "
                 "entity count. Use COUNT(DISTINCT column) "
                 "with the correct identifier."
+            )
+
+    aggregate_requirements = {
+        "sum": (exp.Sum, "SUM"),
+        "minimum": (exp.Min, "MIN"),
+        "maximum": (exp.Max, "MAX"),
+    }
+
+    for requirement, (expression_type, function) in (
+        aggregate_requirements.items()
+    ):
+        if requirement in requirements:
+            if search_tree.find(expression_type) is None:
+                missing.append(
+                    f"The user requested {requirement}. "
+                    f"Return the appropriate {function} calculation."
+                )
+
+    # The primary ordering must match an explicitly
+    # requested single sorting direction.
+    sorting = requirements.intersection({
+        "ascending", "descending"
+    })
+
+    if len(sorting) == 1:
+
+        order = tree.args.get("order")
+
+        expected_descending = "descending" in sorting
+
+        if (
+            order is None
+            or not order.expressions
+            or bool(
+                order.expressions[0].args.get("desc")
+            ) != expected_descending
+        ):
+            missing.append(
+                "The primary ORDER BY expression must "
+                "match the requested sorting direction."
             )
 
     if "descending" in requirements:

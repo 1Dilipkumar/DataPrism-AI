@@ -5,6 +5,8 @@ from __future__ import annotations
 
 import json
 import sqlite3
+import math
+import statistics
 import time
 
 import pandas as pd
@@ -34,6 +36,11 @@ class SQLExecutionError(Exception):
 # ---------------------------------------------------------
 
 ALLOWED_FUNCTIONS = {
+    "dp_median",
+    "dp_var_pop",
+    "dp_var_samp",
+    "dp_stddev_pop",
+    "dp_stddev_samp",
     "count",
     "sum",
     "avg",
@@ -220,6 +227,118 @@ def sql_authorizer(
 # SAFE QUERY EXECUTION
 # ---------------------------------------------------------
 
+# ---------------------------------------------------------
+# VERIFIED STATISTICAL AGGREGATES
+# ---------------------------------------------------------
+
+class MedianAggregate:
+
+    def __init__(self):
+        self.values = []
+
+    def step(self, value):
+
+        if value is None:
+            return
+
+        if not isinstance(value, (int, float)):
+            raise ValueError("Numeric input required.")
+
+        if not math.isfinite(value):
+            raise ValueError("Finite numeric input required.")
+
+        if len(self.values) >= 250000:
+            raise ValueError("Statistical input limit exceeded.")
+
+        self.values.append(value)
+
+    def finalize(self):
+
+        if not self.values:
+            return None
+
+        result = statistics.median(self.values)
+
+        if not math.isfinite(result):
+            raise ValueError("Statistical result overflow.")
+
+        return result
+
+
+class VarianceAggregate:
+
+    sample = False
+    standard_deviation = False
+
+    def __init__(self):
+        self.count = 0
+        self.mean = 0.0
+        self.m2 = 0.0
+
+    def step(self, value):
+
+        if value is None:
+            return
+
+        if not isinstance(value, (int, float)):
+            raise ValueError("Numeric input required.")
+
+        value = float(value)
+
+        if not math.isfinite(value):
+            raise ValueError("Finite numeric input required.")
+
+        self.count += 1
+
+        delta = value - self.mean
+        self.mean += delta / self.count
+        self.m2 += delta * (value - self.mean)
+
+    def finalize(self):
+
+        divisor = self.count - int(self.sample)
+
+        if divisor <= 0:
+            return None
+
+        result = max(self.m2 / divisor, 0.0)
+
+        if not math.isfinite(result):
+            raise ValueError("Statistical result overflow.")
+
+        if self.standard_deviation:
+            return math.sqrt(result)
+
+        return result
+
+
+class SampleVarianceAggregate(VarianceAggregate):
+    sample = True
+
+
+class PopulationStdDevAggregate(VarianceAggregate):
+    standard_deviation = True
+
+
+class SampleStdDevAggregate(VarianceAggregate):
+    sample = True
+    standard_deviation = True
+
+
+def register_statistical_functions(connection):
+
+    functions = {
+        "dp_median": MedianAggregate,
+        "dp_var_pop": VarianceAggregate,
+        "dp_var_samp": SampleVarianceAggregate,
+        "dp_stddev_pop": PopulationStdDevAggregate,
+        "dp_stddev_samp": SampleStdDevAggregate,
+    }
+
+    for name, aggregate in functions.items():
+        connection.create_aggregate(name, 1, aggregate)
+
+
 def execute_sql(df: pd.DataFrame, sql: str):
 
     if not isinstance(df, pd.DataFrame):
@@ -273,6 +392,8 @@ def execute_sql(df: pd.DataFrame, sql: str):
         connection.setconfig(sqlite3.SQLITE_DBCONFIG_DQS_DML, False)
         connection.setconfig(sqlite3.SQLITE_DBCONFIG_DQS_DDL, False)
         
+        register_statistical_functions(connection)
+
         connection.execute("PRAGMA query_only = ON")
         connection.set_authorizer(sql_authorizer)
 
