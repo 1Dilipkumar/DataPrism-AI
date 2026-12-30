@@ -339,42 +339,93 @@ def register_statistical_functions(connection):
         connection.create_aggregate(name, 1, aggregate)
 
 
-def execute_sql(df: pd.DataFrame, sql: str):
+import hashlib
+import threading
+from contextlib import nullcontext
 
-    if not isinstance(df, pd.DataFrame):
-        raise ValueError("A pandas DataFrame is required.")
+SQL_CACHE_MAX_BYTES = 32 * 1024 * 1024
+SQL_CACHE_MAX_CELLS = 2_000_000
 
-    if len(df.columns) == 0:
-        raise ValueError("Dataset contains no columns.")
+_SQL_CACHE_LOCK = threading.RLock()
+_SQL_CACHE = None
 
-    column_names = [
-        str(column) for column in df.columns
-    ]
 
-    normalized_names = [
-        column.casefold() for column in column_names
-    ]
+def dataset_fingerprint(df, column_names):
 
-    if len(set(normalized_names)) != len(column_names):
+    if df.size > SQL_CACHE_MAX_CELLS:
+        return None
 
-        raise SQLValidationError(
-            "Duplicate column names must be resolved."
+    for dtype in df.dtypes:
+
+        if isinstance(dtype, pd.StringDtype):
+            continue
+
+        if getattr(dtype, "kind", "") not in {
+            "b", "i", "u", "f", "M"
+        }:
+            return None
+
+    try:
+
+        hashes = pd.util.hash_pandas_object(
+            df, index=False, categorize=True
         )
 
-    if any(
-        not name.strip() or "\x00" in name
-        for name in column_names
-    ):
-
-        raise SQLValidationError(
-            "Invalid dataset column name."
+        return (
+            tuple(column_names),
+            tuple(str(dtype) for dtype in df.dtypes),
+            len(df),
+            hashlib.sha256(
+                hashes.to_numpy().tobytes()
+            ).hexdigest()
         )
 
-    validated_sql = validate_sql(sql)
+    except Exception:
+        return None
 
-    connection = sqlite3.connect(":memory:")
 
-    started_at = time.monotonic()
+def clear_sql_cache(cache_key=None):
+
+    global _SQL_CACHE
+
+    with _SQL_CACHE_LOCK:
+
+        if _SQL_CACHE is None:
+            return 0
+
+        if (
+            cache_key is not None
+            and _SQL_CACHE["key"] != cache_key
+        ):
+            return 0
+
+        _SQL_CACHE["connection"].close()
+        _SQL_CACHE = None
+
+        return 1
+
+
+def sql_cache_information():
+
+    with _SQL_CACHE_LOCK:
+
+        return {
+            "cached_databases": int(
+                _SQL_CACHE is not None
+            ),
+            "database_bytes": (
+                _SQL_CACHE["bytes"] if _SQL_CACHE else 0
+            ),
+            "maximum_database_bytes": SQL_CACHE_MAX_BYTES
+        }
+
+
+def _build_sql_connection(df, column_names):
+
+    connection = sqlite3.connect(
+        ":memory:",
+        check_same_thread=False
+    )
 
     try:
 
@@ -386,94 +437,247 @@ def execute_sql(df: pd.DataFrame, sql: str):
             connection,
             index=False,
             if_exists="fail",
-            chunksize=1000,
+            chunksize=1000
         )
 
-        connection.setconfig(sqlite3.SQLITE_DBCONFIG_DQS_DML, False)
-        connection.setconfig(sqlite3.SQLITE_DBCONFIG_DQS_DDL, False)
-        
+        pages = connection.execute(
+            "PRAGMA page_count"
+        ).fetchone()[0]
+
+        page_size = connection.execute(
+            "PRAGMA page_size"
+        ).fetchone()[0]
+
+        connection.setconfig(
+            sqlite3.SQLITE_DBCONFIG_DQS_DML, False
+        )
+
+        connection.setconfig(
+            sqlite3.SQLITE_DBCONFIG_DQS_DDL, False
+        )
+
         register_statistical_functions(connection)
 
         connection.execute("PRAGMA query_only = ON")
         connection.set_authorizer(sql_authorizer)
 
-        deadline = time.monotonic() + MAX_QUERY_SECONDS
+        return connection, pages * page_size
 
-        operations = 0
-
-        def progress_handler():
-
-            nonlocal operations
-
-            operations += 1000
-
-            if operations >= MAX_SQL_OPERATIONS:
-                return 1
-
-            if time.monotonic() > deadline:
-                return 1
-
-            return 0
-
-        connection.set_progress_handler(
-            progress_handler,
-            1000
-        )
-
-        # SQLite validates actual table and column references.
-        connection.execute(
-            "EXPLAIN QUERY PLAN " + validated_sql
-        ).fetchall()
-
-        cursor = connection.execute(validated_sql)
-
-        columns = [
-            item[0] for item in cursor.description
-        ]
-
-        rows = cursor.fetchmany(MAX_RESULT_ROWS + 1)
-
-        truncated = len(rows) > MAX_RESULT_ROWS
-
-        rows = rows[:MAX_RESULT_ROWS]
-
-        result_df = pd.DataFrame(
-            rows,
-            columns=columns
-        )
-
-        safe_rows = json.loads(
-            result_df.to_json(
-                orient="values",
-                date_format="iso"
-            )
-        )
-
-        return {
-            "status": "success",
-            "sql": validated_sql,
-            "columns": columns,
-            "rows": safe_rows,
-            "returned_rows": len(safe_rows),
-            "truncated": truncated,
-            "execution_time_ms": round(
-                (time.monotonic() - started_at) * 1000,
-                2
-            ),
-        }
-
-    except sqlite3.Error as error:
-
-        message = str(error)
-
-        if "interrupted" in message.lower():
-
-            raise SQLExecutionError(
-                "Query exceeded its execution limits."
-            ) from error
-
-        raise SQLExecutionError(message) from error
-
-    finally:
+    except BaseException:
 
         connection.close()
+        raise
+
+
+
+SQL_CACHE_MIN_AVAILABLE_BYTES = 1024 ** 3
+
+
+def sql_cache_allowed():
+
+    try:
+
+        import psutil
+
+        return (
+            psutil.virtual_memory().available
+            >= SQL_CACHE_MIN_AVAILABLE_BYTES
+        )
+
+    except Exception:
+
+        # Continue analytical execution without retaining
+        # additional memory when monitoring is unavailable.
+        return False
+
+
+def _get_sql_connection(df, column_names, cache_key):
+
+    global _SQL_CACHE
+
+    if cache_key is not None and not sql_cache_allowed():
+
+        clear_sql_cache()
+        cache_key = None
+
+    signature = (
+        dataset_fingerprint(df, column_names)
+        if cache_key is not None
+        else None
+    )
+
+    if signature is None:
+
+        if cache_key is not None:
+            clear_sql_cache(cache_key)
+
+        connection, _ = _build_sql_connection(
+            df, column_names
+        )
+
+        return connection, False
+
+    if _SQL_CACHE is not None:
+
+        if (
+            _SQL_CACHE["key"] == cache_key
+            and _SQL_CACHE["signature"] == signature
+        ):
+
+            return _SQL_CACHE["connection"], True
+
+        clear_sql_cache()
+
+    connection, database_bytes = _build_sql_connection(
+        df, column_names
+    )
+
+    if database_bytes > SQL_CACHE_MAX_BYTES:
+
+        return connection, False
+
+    _SQL_CACHE = {
+        "key": cache_key,
+        "signature": signature,
+        "connection": connection,
+        "bytes": database_bytes
+    }
+
+    return connection, True
+
+
+def execute_sql(df: pd.DataFrame, sql: str, *, cache_key=None):
+
+    if not isinstance(df, pd.DataFrame):
+        raise ValueError("A pandas DataFrame is required.")
+
+    if len(df.columns) == 0:
+        raise ValueError("Dataset contains no columns.")
+
+    column_names = [str(c) for c in df.columns]
+
+    normalized_names = [
+        name.casefold() for name in column_names
+    ]
+
+    if len(set(normalized_names)) != len(column_names):
+
+        raise SQLValidationError(
+            "Duplicate column names must be resolved."
+        )
+
+    if any(
+        not name.strip() or chr(0) in name
+        for name in column_names
+    ):
+
+        raise SQLValidationError(
+            "Invalid dataset column name."
+        )
+
+    validated_sql = validate_sql(sql)
+
+    started_at = time.monotonic()
+
+    lock = (
+        _SQL_CACHE_LOCK
+        if cache_key is not None
+        else nullcontext()
+    )
+
+    with lock:
+
+        connection = None
+        cursor = None
+        retained = False
+
+        try:
+
+            connection, retained = _get_sql_connection(
+                df, column_names, cache_key
+            )
+
+            deadline = time.monotonic() + MAX_QUERY_SECONDS
+            operations = 0
+
+            def progress_handler():
+
+                nonlocal operations
+
+                operations += 1000
+
+                return int(
+                    operations >= MAX_SQL_OPERATIONS
+                    or time.monotonic() > deadline
+                )
+
+            connection.set_progress_handler(
+                progress_handler, 1000
+            )
+
+            explain = connection.execute(
+                "EXPLAIN QUERY PLAN " + validated_sql
+            )
+
+            explain.fetchall()
+            explain.close()
+
+            cursor = connection.execute(validated_sql)
+
+            columns = [
+                item[0] for item in cursor.description
+            ]
+
+            rows = cursor.fetchmany(MAX_RESULT_ROWS + 1)
+
+            truncated = len(rows) > MAX_RESULT_ROWS
+
+            rows = rows[:MAX_RESULT_ROWS]
+
+            result_df = pd.DataFrame(
+                rows, columns=columns
+            )
+
+            safe_rows = json.loads(
+                result_df.to_json(
+                    orient="values",
+                    date_format="iso"
+                )
+            )
+
+            return {
+                "status": "success",
+                "sql": validated_sql,
+                "columns": columns,
+                "rows": safe_rows,
+                "returned_rows": len(safe_rows),
+                "truncated": truncated,
+                "execution_time_ms": round(
+                    (time.monotonic() - started_at) * 1000,
+                    2
+                )
+            }
+
+        except sqlite3.Error as error:
+
+            message = str(error)
+
+            if "interrupted" in message.lower():
+
+                raise SQLExecutionError(
+                    "Query exceeded its execution limits."
+                ) from error
+
+            raise SQLExecutionError(message) from error
+
+        finally:
+
+            if cursor is not None:
+                cursor.close()
+
+            if connection is not None:
+
+                connection.set_progress_handler(None, 0)
+
+                if not retained:
+                    connection.close()

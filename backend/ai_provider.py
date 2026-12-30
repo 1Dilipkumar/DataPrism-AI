@@ -254,3 +254,86 @@ def provider_status():
             "fallback_model": FALLBACK_MODEL,
             "context_size": CONTEXT_SIZE,
         }
+
+
+# ---------------------------------------------------------
+# ADAPTIVE MODEL MEMORY MANAGEMENT
+# ---------------------------------------------------------
+
+import psutil
+from functools import wraps
+
+MIN_AVAILABLE_MEMORY_BYTES = 1024 ** 3
+
+
+def release_model_under_pressure(model):
+
+    try:
+
+        available = psutil.virtual_memory().available
+
+        if available >= MIN_AVAILABLE_MEMORY_BYTES:
+            return False
+
+        managed_models = {
+            AI_MODEL,
+            ADVANCED_MODEL,
+            FALLBACK_MODEL
+        }
+
+        if model not in managed_models:
+            return False
+
+        _request(
+            "/api/generate",
+            {
+                "model": model,
+                "keep_alive": 0
+            },
+            timeout=30
+        )
+
+        logger.info(
+            "Released model %s under memory pressure. "
+            "Available memory before release: %.2f GiB",
+            model,
+            available / 1024 ** 3
+        )
+
+        return True
+
+    except Exception as error:
+
+        logger.warning(
+            "Adaptive memory cleanup skipped: %s",
+            error
+        )
+
+        return False
+
+
+_memory_managed_generate = _generate
+
+
+@wraps(_memory_managed_generate)
+def _generate(
+    messages,
+    model,
+    temperature,
+    max_tokens,
+    think=False
+):
+
+    try:
+
+        return _memory_managed_generate(
+            messages,
+            model,
+            temperature,
+            max_tokens,
+            think
+        )
+
+    finally:
+
+        release_model_under_pressure(model)

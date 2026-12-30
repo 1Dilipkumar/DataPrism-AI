@@ -73,7 +73,9 @@ def cache_dataset(dataset_id, dataset):
 
         while len(DATASETS) > MAX_CACHED_DATASETS:
 
-            DATASETS.popitem(last=False)
+            evicted_id, _ = DATASETS.popitem(last=False)
+            from backend.sql_engine import clear_sql_cache
+            clear_sql_cache(evicted_id)
 
     return dataset
 
@@ -85,6 +87,8 @@ def clear_dataset_cache():
         released = len(DATASETS)
 
         DATASETS.clear()
+        from backend.sql_engine import clear_sql_cache
+        clear_sql_cache()
 
     return {
         "status": "cleared",
@@ -97,13 +101,10 @@ def get_cache_information():
 
     with DATASET_LOCK:
 
-        return {
-            "cached_datasets": len(DATASETS),
-            "maximum_cached_datasets":
-                MAX_CACHED_DATASETS,
-            "strategy": "least_recently_used",
-            "persistent_storage_enabled": True,
-        }
+        from backend.sql_engine import sql_cache_information
+        information = {'cached_datasets': len(DATASETS), 'maximum_cached_datasets': MAX_CACHED_DATASETS, 'strategy': 'least_recently_used', 'persistent_storage_enabled': True}
+        information["sql_cache"] = sql_cache_information()
+        return information
 
 
 # =========================================================
@@ -420,10 +421,9 @@ def delete_dataset(dataset_id):
                 str(error)
             ) from error
 
-        DATASETS.pop(
-            dataset_id,
-            None,
-        )
+        DATASETS.pop(dataset_id, None)
+        from backend.sql_engine import clear_sql_cache
+        clear_sql_cache(dataset_id)
 
         return result
 

@@ -835,10 +835,7 @@ def execute_studio_query(
 
     try:
 
-        result = execute_sql(
-            dataset["cleaned"],
-            request.sql,
-        )
+        result = execute_sql(dataset['cleaned'], request.sql, cache_key=dataset_id)
 
         return {
             **result,

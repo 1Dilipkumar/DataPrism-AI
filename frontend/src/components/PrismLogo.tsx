@@ -36,21 +36,74 @@ export default function PrismLogo({
     let offset = 0
     let drag = false
     let last = 0
-    let animationId = 0
+    let animationId: number | null = null
     let previousTime = 0
-    let visible = true
+    let visible = false
+    let disposed = false
 
     const motionPreference = window.matchMedia(
       '(prefers-reduced-motion: reduce)'
     )
 
+    function stopAnimation() {
+      if (animationId !== null) {
+        cancelAnimationFrame(animationId)
+        animationId = null
+      }
+
+      previousTime = 0
+    }
+
+    function scheduleFrame() {
+      if (
+        disposed ||
+        document.hidden ||
+        !visible ||
+        animationId !== null
+      ) return
+
+      animationId = requestAnimationFrame(frame)
+    }
+
+    function synchronizeAnimation() {
+      if (disposed || document.hidden || !visible) {
+        stopAnimation()
+        return
+      }
+
+      scheduleFrame()
+    }
+
+    function motionChanged() {
+      stopAnimation()
+      synchronizeAnimation()
+    }
+
     const observer = new IntersectionObserver(
       ([entry]) => {
+        if (!entry) return
+
         visible = entry.isIntersecting
+        synchronizeAnimation()
       }
     )
 
+    const resizeObserver = new ResizeObserver(() => {
+      scheduleFrame()
+    })
+
     observer.observe(c)
+    resizeObserver.observe(c)
+
+    document.addEventListener(
+      'visibilitychange',
+      synchronizeAnimation
+    )
+
+    motionPreference.addEventListener(
+      'change',
+      motionChanged
+    )
 
     function pointerDown(e: PointerEvent) {
       drag = true
@@ -62,6 +115,8 @@ export default function PrismLogo({
       if (drag) {
         offset += (e.clientX - last) * 0.012
         last = e.clientX
+
+        scheduleFrame()
       }
     }
 
@@ -75,17 +130,25 @@ export default function PrismLogo({
     c.addEventListener('pointercancel', pointerUp)
 
     function frame(now: number) {
-      if (!c || !g) return
 
-      animationId = requestAnimationFrame(frame)
+      animationId = null
+
+      if (
+        !c ||
+        !g ||
+        disposed ||
+        document.hidden ||
+        !visible
+      ) {
+        previousTime = 0
+        return
+      }
 
       const delta = previousTime
         ? Math.min((now - previousTime) / 1000, 0.05)
         : 0
 
       previousTime = now
-
-      if (document.hidden || !visible) return
 
       if (motionPreference.matches) {
         time = 5.5
@@ -435,13 +498,31 @@ export default function PrismLogo({
       }
 
       g.globalAlpha = 1
+
+      if (!motionPreference.matches) {
+        scheduleFrame()
+      }
     }
 
-    animationId = requestAnimationFrame(frame)
+    synchronizeAnimation()
 
     return () => {
-      cancelAnimationFrame(animationId)
+      disposed = true
+
+      stopAnimation()
+
       observer.disconnect()
+      resizeObserver.disconnect()
+
+      document.removeEventListener(
+        'visibilitychange',
+        synchronizeAnimation
+      )
+
+      motionPreference.removeEventListener(
+        'change',
+        motionChanged
+      )
 
       c.removeEventListener(
         'pointerdown', pointerDown
