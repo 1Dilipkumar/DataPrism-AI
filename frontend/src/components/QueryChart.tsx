@@ -28,6 +28,7 @@ import type { QueryResult } from '../api'
 
 import {
   recommendCharts,
+  formatKPIValue,
 } from '../chartEngine'
 
 import type {
@@ -62,6 +63,7 @@ const chartIcons = {
   bar: BarChart3,
   line: LineChart,
   pie: PieChart,
+  donut: PieChart,
   scatter: ScatterChart,
   kpi: Gauge,
 }
@@ -192,7 +194,7 @@ function buildChartData(
   }
 
 
-  if (chart.type === 'pie') {
+  if (chart.type === 'pie' || chart.type === 'donut') {
 
     return [{
 
@@ -201,7 +203,7 @@ function buildChartData(
       labels: x,
       values: y,
 
-      hole: 0.55,
+      hole: chart.type === 'donut' ? 0.55 : 0,
 
       sort: false,
 
@@ -306,13 +308,13 @@ function QueryChart({ result }: QueryChartProps) {
   }
 
 
-  const isPie = selected.type === 'pie'
+  const isPie = (selected.type === 'pie' || selected.type === 'donut')
 
   const isKPI = selected.type === 'kpi'
 
   const omittedRows =
 
-    selected.type === 'pie'
+    (selected.type === 'pie' || selected.type === 'donut')
 
       ? result.rows.length -
         (
@@ -650,16 +652,10 @@ function QueryChart({ result }: QueryChartProps) {
                 "
               >
 
-                {Number(
-                  result.rows[0][selected.yIndex!]
-                ).toLocaleString(
-                  'en-US',
-                  { maximumFractionDigits: 4 }
+                {formatKPIValue(
+                  result.rows[0][selected.yIndex!],
+                  selected.yColumn ?? 'Value'
                 )}
-
-                {selected.yColumn?.includes('%')
-                  ? '%'
-                  : ''}
 
               </span>
 

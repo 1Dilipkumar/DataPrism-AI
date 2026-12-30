@@ -61,6 +61,10 @@ export interface AIStatus {
   model: string
   status: string
   available_models: string[]
+  advanced_model?: string
+  advanced_available?: boolean
+  fallback_model?: string
+  context_size?: number
 }
 
 export interface DataPreview {

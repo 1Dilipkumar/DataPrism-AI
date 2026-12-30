@@ -6,6 +6,7 @@ export type ChartType =
   | 'bar'
   | 'line'
   | 'pie'
+  | 'donut'
   | 'scatter'
   | 'kpi'
   | 'table'
@@ -211,10 +212,18 @@ export function recommendCharts(
 
   const profiles = profileColumns(result)
 
+  const isRankingColumn = (column: ColumnProfile) =>
+    /^(rank|ranking position)$/.test(
+      friendlyLabel(column.name).toLowerCase()
+    )
+
+  const hasRankingColumn = profiles.some(isRankingColumn)
+
   const numericColumns = profiles.filter(
     (column) =>
       column.type === 'numeric' &&
-      !column.identifier
+      !column.identifier &&
+      !isRankingColumn(column)
   )
 
   const categoryColumns = profiles.filter(
@@ -328,7 +337,7 @@ export function recommendCharts(
       friendlyLabel(metric.name).toLowerCase()
 
     const additiveMetric =
-      /^(sum\s*\(|total\s|count\s*\(|count$|number of\s)/
+      /^(sum\s*\(|total\s|count\s*\(|count$|count of\s|number of\s)|\bcount$/
         .test(metricName) &&
       !/\b(average|mean|rate|ratio|percentage|balance|distinct|unique|salary|income|inventory|price|score|attendance|tenure|age|discount)\b|%/
         .test(metricName)
@@ -337,6 +346,7 @@ export function recommendCharts(
     if (
       result.rows.length <= 10 &&
       !result.truncated &&
+      !hasRankingColumn &&
       metric.complete &&
       metric.nonNegative &&
       metric.positiveTotal &&
@@ -352,6 +362,23 @@ export function recommendCharts(
           `${friendlyLabel(metric.name)} — Returned Categories`,
 
           'Compare shares of the returned additive values.',
+
+          category,
+          metric
+
+        )
+
+      )
+
+      recommendations.push(
+
+        recommendation(
+
+          'donut',
+
+          `${friendlyLabel(metric.name)} — Returned Categories`,
+
+          'Compare proportional contributions using a donut chart.',
 
           category,
           metric
@@ -399,4 +426,31 @@ export function recommendCharts(
 
   return recommendations
 
+}
+
+
+export function formatKPIValue(
+  value: DataValue,
+  column: string
+): string {
+
+  if (
+    typeof value !== 'number' ||
+    !Number.isFinite(value)
+  ) {
+    return 'Not available'
+  }
+
+  const label = friendlyLabel(column).toLowerCase()
+
+  const isPercentage =
+    label.includes('%') ||
+    /\b(?:percentage|percent|pct)\b/.test(label)
+
+  const formatted = value.toLocaleString(
+    'en-US',
+    { maximumFractionDigits: 4 }
+  )
+
+  return formatted + (isPercentage ? '%' : '')
 }

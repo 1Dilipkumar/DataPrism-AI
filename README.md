@@ -490,3 +490,27 @@ GitHub: https://github.com/1Dilipkumar
 - Nine additional permanent regression tests.
 - 99/99 local regression tests passed.
 - Three live percentage intelligence checks passed.
+
+
+## v2.0.2 Improvements
+
+- Adaptive AI System Monitor with model availability.
+- Separate pie and donut visualizations.
+- Conservative chart eligibility validation.
+- Deterministic grouped record counts.
+- Verified conversational data quality assessments.
+- Natural-language highest and lowest rankings.
+- Correct analytical metric selection for ranking charts.
+- Percentage KPI formatting.
+- Improved graceful shutdown and restart reliability.
+- Automated frontend chart and formatting tests in CI.
+
+### Latest Validation
+
+| Test suite | Passed |
+|---|---:|
+| Backend regression | 112/112 |
+| Frontend regression | 20/20 |
+| Combined automated tests | 132/132 |
+
+Local production build and targeted browser verification passed.

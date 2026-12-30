@@ -72,5 +72,8 @@ jobs:
       - name: Install frontend dependencies
         run: npm ci --no-audit --no-fund
 
+      - name: Run chart and formatting tests
+        run: node --test tests/chartEngine.test.mjs
+
       - name: Build production assets
         run: npm run build

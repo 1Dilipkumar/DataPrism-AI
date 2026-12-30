@@ -701,12 +701,40 @@ def resolve_verified_ranking(question, df, context):
         flags=re.IGNORECASE
     )
 
-    if not match:
-        return None
+    if match:
 
-    direction, limit, dimension, operation, target = (
-        match.groups()
-    )
+        direction, limit, dimension, operation, target = (
+            match.groups()
+        )
+
+    else:
+
+        # Natural-language highest/lowest questions.
+        natural = re.fullmatch(
+            r"which\s+(.+?)\s+"
+            r"(?:has|have|had)\s+"
+            r"(?:the\s+)?"
+            r"(highest|lowest)\s+"
+            r"(total|sum|average|mean|minimum|maximum|min|max|count)"
+            r"\s+(?:of\s+)?(.+)",
+            text,
+            flags=re.IGNORECASE
+        )
+
+        if not natural:
+            return None
+
+        dimension, extreme, operation, target = (
+            natural.groups()
+        )
+
+        direction = (
+            "top"
+            if extreme.casefold() == "highest"
+            else "bottom"
+        )
+
+        limit = 1
 
     direction = direction.casefold()
     operation = operation.casefold()
@@ -1468,6 +1496,206 @@ def resolve_conditional_percentage(question, df, context):
     return plan
 
 
+def resolve_grouped_record_count(question, df, context):
+    """Count records by one explicitly requested column."""
+
+    from backend.semantic_engine import (
+        quote_identifier,
+        query_plan,
+        clarify_plan,
+        normalize_text,
+    )
+
+    text = question.strip().rstrip("?").strip()
+
+    match = re.fullmatch(
+        r"(?:(?:show|calculate|give me)\s+)?"
+        r"(?:count|number of)\s+"
+        r"(?:all\s+)?(?:records|rows)\s+"
+        r"(?:by|per)\s+(.+)",
+        text,
+        flags=re.IGNORECASE
+    )
+
+    if not match:
+        return None
+
+    requested = match.group(1).strip().strip('"')
+
+    # Do not discard filters or additional analytical scope.
+    exact = [
+        name for name in df.columns
+        if str(name).casefold() == requested.casefold()
+    ]
+
+    if exact:
+        matches = exact
+    else:
+        if re.search(
+            r"\b(?:where|for|during|between|and|excluding|"
+            r"including|with|having|from|limit|top|bottom)\b",
+            requested,
+            flags=re.IGNORECASE
+        ):
+            return None
+
+        matches = [
+            name for name in df.columns
+            if normalize_text(str(name))
+            == normalize_text(requested)
+        ]
+
+    if len(matches) != 1:
+        return clarify_plan(
+            f"I could not identify a unique column "
+            f"named {requested!r}. "
+            "Please confirm the grouping column."
+        )
+
+    name = str(matches[0])
+    column = quote_identifier(name)
+
+    label = (
+        "Grouped record count"
+        if name.casefold() == "record count"
+        else "Record count"
+    )
+
+    sql = (
+        f"SELECT {column}, "
+        f"COUNT(*) AS {quote_identifier(label)} "
+        f"FROM dataset GROUP BY {column} "
+        f"ORDER BY COUNT(*) DESC, {column} ASC"
+    )
+
+    plan = query_plan(sql)
+    plan["source"] = "grouped_count_deterministic"
+
+    return plan
+
+
+def summarize_verified_quality(question, df):
+    """Answer general quality questions using current data."""
+
+    text = re.sub(
+        r"\s+",
+        " ",
+        question.strip().casefold().rstrip("?.!")
+    )
+
+    patterns = [
+        r"what are (?:the )?(?:main |major )?"
+        r"data quality (?:issues|problems)"
+        r"(?: in (?:this|the|my) dataset)?",
+
+        r"(?:show|summarize|explain|describe) "
+        r"(?:the )?data quality"
+        r"(?: report| issues| problems)?"
+        r"(?: of (?:this|the|my) dataset)?",
+
+        r"are there any data quality (?:issues|problems)"
+        r"(?: in (?:this|the|my) dataset)?",
+
+        r"data quality (?:report|summary)"
+    ]
+
+    if not any(
+        re.fullmatch(pattern, text)
+        for pattern in patterns
+    ):
+        return None
+
+    rows, columns = df.shape
+
+    missing = df.isna()
+    missing_by_column = missing.sum()
+
+    missing_cells = int(missing_by_column.sum())
+
+    affected_rows = int(
+        missing.any(axis=1).sum()
+    )
+
+    affected_columns = int(
+        (missing_by_column > 0).sum()
+    )
+
+    duplicate_rows = int(df.duplicated().sum())
+
+    total_cells = rows * columns
+
+    completeness = (
+        100.0 * (total_cells - missing_cells) / total_cells
+        if total_cells else 0.0
+    )
+
+    lines = [
+        "Verified data quality assessment",
+        "",
+        f"Records: {rows:,}",
+        f"Columns: {columns:,}",
+        f"Data completeness: {completeness:.2f}%",
+        f"Missing cells: {missing_cells:,}",
+        f"Records containing missing values: {affected_rows:,}",
+        f"Columns containing missing values: {affected_columns:,}",
+        f"Duplicate records beyond the first occurrence: "
+        f"{duplicate_rows:,}",
+    ]
+
+    if missing_cells:
+
+        lines.extend([
+            "",
+            "Columns with the most missing values:"
+        ])
+
+        top = missing_by_column[
+            missing_by_column > 0
+        ].sort_values(ascending=False).head(8)
+
+        for name, count in top.items():
+
+            percentage = (
+                100.0 * int(count) / rows
+                if rows else 0.0
+            )
+
+            lines.append(
+                f"- {name}: {int(count):,} missing "
+                f"({percentage:.2f}%)"
+            )
+
+        lines.extend([
+            "",
+            "Recommendation: Review missing values before "
+            "imputation or removal."
+        ])
+
+    if duplicate_rows:
+
+        lines.append(
+            "Recommendation: Review duplicate records "
+            "before removing them."
+        )
+
+    if not missing_cells and not duplicate_rows:
+
+        lines.append(
+            "No missing cells or exact duplicate records "
+            "were detected."
+        )
+
+    lines.extend([
+        "",
+        "For additional checks, including data types and "
+        "outlier recommendations, open the Data Quality workspace.",
+        "This assessment describes the current analytical "
+        "dataset. No records were modified."
+    ])
+
+    return "\n".join(lines)
+
+
 def resolve_filtered_aggregation(question, df, context):
 
     from backend.semantic_engine import (
@@ -2039,6 +2267,17 @@ def ask_eclipse(
             dataset_name
         )
 
+    quality_answer = summarize_verified_quality(
+        question, df
+    )
+
+    if quality_answer is not None:
+
+        return make_response(
+            quality_answer,
+            "data_quality",
+        )
+
     if intent == "dataset_summary":
 
         return make_response(
@@ -2097,9 +2336,14 @@ def ask_eclipse(
 
     if not contextual_request:
 
-        followup_plan = resolve_verified_ranking(
+        followup_plan = resolve_grouped_record_count(
             question, df, context
         )
+
+        if followup_plan is None:
+            followup_plan = resolve_verified_ranking(
+                question, df, context
+            )
 
         if followup_plan is None:
             followup_plan = resolve_statistical_query(

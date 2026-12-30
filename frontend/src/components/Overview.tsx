@@ -975,30 +975,97 @@ useEffect(() => {
 
           <div className="mt-4 rounded-xl border border-white/5 bg-black/15 p-4">
 
-            <div className="flex items-center gap-3">
+            <div className="mb-4 flex items-center gap-3">
+              <Cpu size={22} className="text-violet-400" />
 
-              <Cpu
-                size={22}
-                className="text-violet-400"
-              />
-
-              <div className="min-w-0">
-
+              <div>
                 <p className="text-xs text-slate-500">
-
-                  Active AI model
-
+                  AI orchestration
                 </p>
 
-                <p className="mt-1 break-all text-sm font-medium text-white">
-
-                  {aiStatus?.model || 'Not available'}
-
+                <p className="mt-1 text-sm font-medium text-white">
+                  Adaptive Intelligence
                 </p>
+              </div>
+            </div>
 
+            <div className="space-y-3">
+
+              <div className="flex items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <p className="text-xs text-slate-500">
+                    Default model
+                  </p>
+
+                  <p className="mt-1 break-all text-sm font-medium text-white">
+                    {aiStatus?.model || 'Not available'}
+                  </p>
+                </div>
+
+                <span className={`text-xs ${
+                  aiOnline && aiStatus?.model &&
+                  aiStatus.available_models?.includes(aiStatus.model)
+                    ? 'text-emerald-400'
+                    : 'text-amber-400'
+                }`}>
+                  {aiOnline && aiStatus?.model &&
+                  aiStatus.available_models?.includes(aiStatus.model)
+                    ? 'Available'
+                    : 'Unavailable'}
+                </span>
+              </div>
+
+              <div className="border-t border-white/5 pt-3 flex items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <p className="text-xs text-slate-500">
+                    Advanced reasoning model
+                  </p>
+
+                  <p className="mt-1 break-all text-sm font-medium text-white">
+                    {aiStatus?.advanced_model || 'Not configured'}
+                  </p>
+                </div>
+
+                <span className={`text-xs ${
+                  aiOnline && aiStatus?.advanced_available
+                    ? 'text-emerald-400'
+                    : 'text-amber-400'
+                }`}>
+                  {aiOnline && aiStatus?.advanced_available
+                    ? 'Available'
+                    : 'Unavailable'}
+                </span>
+              </div>
+
+              <div className="border-t border-white/5 pt-3 flex items-center justify-between gap-3">
+                <span className="text-xs text-slate-500">
+                  Fallback model
+                </span>
+
+                <span className="break-all text-xs text-slate-300">
+                  {aiStatus?.fallback_model || 'Not configured'}
+                </span>
+              </div>
+
+              <div className="flex items-center justify-between gap-3">
+                <span className="text-xs text-slate-500">
+                  Context window
+                </span>
+
+                <span className="text-xs text-slate-300">
+                  {aiStatus?.context_size
+                    ? `${aiStatus.context_size.toLocaleString()} tokens`
+                    : 'Unknown'}
+                </span>
               </div>
 
             </div>
+
+            <p className="mt-4 border-t border-white/5 pt-3 text-[11px] leading-relaxed text-slate-500">
+              Models are automatically selected based on the
+              analytical task. Availability does not indicate
+              that a model is currently loaded into memory.
+            </p>
 
           </div>
 
