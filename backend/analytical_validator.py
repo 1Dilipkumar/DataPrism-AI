@@ -254,6 +254,176 @@ def contains_sort_direction(tree, descending):
 # ---------------------------------------------------------
 
 
+
+def validate_dataset_scope(question, tree, simple_select):
+    """Protect clearly requested whole-dataset calculations."""
+
+    text = normalize_question(question).rstrip("?!.")
+
+    scope = (
+        r"(?:in|across) (?:the )?"
+        r"(?:entire|whole|full) dataset"
+    )
+
+    count_patterns = [
+        r"how many (?:records|rows) "
+        r"(?:are there|exist)(?: " + scope + r")?",
+
+        r"how many (?:distinct|unique) "
+        r"[\w]+(?: values)? "
+        r"(?:are there|exist)(?: " + scope + r")?",
+
+        r"how many (?:distinct|unique) "
+        r"products were ordered",
+
+        r"count (?:all )?(?:records|rows)",
+
+        r"(?:count|number) of all (?:records|rows)",
+
+        r"how many (?:records|rows) "
+        + scope
+    ]
+
+    full_dataset_count = any(
+        re.fullmatch(pattern, text)
+        for pattern in count_patterns
+    )
+
+    full_dataset_percentage = bool(
+        re.match(
+            r"^(?:what (?:percentage|percent)|"
+            r"calculate the percentage) of all "
+            r"(?:records|rows|orders|transactions|"
+            r"employees|students|patients|customers) "
+            r"(?:are|were|have|had)\b",
+            text
+        )
+    )
+
+    if not (
+        full_dataset_count
+        or full_dataset_percentage
+    ):
+        return
+
+
+    # Clearly requested whole-dataset scalar calculations
+    # must not hide restrictions inside nested SQL.
+
+    if (
+        not simple_select
+        or tree.find(exp.CTE) is not None
+        or tree.args.get("joins")
+    ):
+        raise AnalyticalValidationError(
+            "Use a direct SELECT against dataset for "
+            "this whole-dataset calculation. Avoid "
+            "nested queries, CTEs and joins that could "
+            "change the requested population."
+        )
+
+    tables = list(tree.find_all(exp.Table))
+
+    if (
+        len(tables) != 1
+        or tables[0].name.casefold() != "dataset"
+    ):
+        raise AnalyticalValidationError(
+            "Calculate directly against the dataset table."
+        )
+
+    if any(
+        tree.args.get(key) is not None
+        for key in ("limit", "offset")
+    ):
+        raise AnalyticalValidationError(
+            "Do not limit the requested whole-dataset "
+            "scalar result."
+        )
+
+    if full_dataset_count:
+
+        distinct_requested = bool(
+            re.search(r"\b(?:distinct|unique)\b", text)
+        )
+
+        expressions = tree.expressions
+
+        if len(expressions) != 1:
+            raise AnalyticalValidationError(
+                "Return the requested scalar count."
+            )
+
+        expression = expressions[0]
+
+        if isinstance(expression, exp.Alias):
+            expression = expression.this
+
+        if not isinstance(expression, exp.Count):
+            raise AnalyticalValidationError(
+                "Return a direct COUNT calculation."
+            )
+
+        argument = expression.this
+
+        if distinct_requested:
+
+            valid = (
+                isinstance(argument, exp.Distinct)
+                and len(argument.expressions) == 1
+                and isinstance(
+                    argument.expressions[0], exp.Column
+                )
+            )
+
+        else:
+
+            valid = (
+                isinstance(argument, exp.Star)
+                or (
+                    isinstance(argument, exp.Literal)
+                    and not argument.is_string
+                    and argument.this == "1"
+                )
+            )
+
+        if not valid:
+            raise AnalyticalValidationError(
+                "Use COUNT(*) for all records or "
+                "COUNT(DISTINCT column) for unique "
+                "values. Do not introduce hidden "
+                "conditional or null-sensitive counts."
+            )
+
+
+    if tree.args.get("where") is not None:
+
+        if full_dataset_percentage:
+            raise AnalyticalValidationError(
+                "The user requested a percentage of all "
+                "records. A shared WHERE filter changes "
+                "the denominator. Use a conditional "
+                "numerator and the full requested "
+                "population as denominator."
+            )
+
+        raise AnalyticalValidationError(
+            "The user requested a whole-dataset count. "
+            "Remove unrequested WHERE filters and "
+            "calculate over the complete dataset."
+        )
+
+    if any(
+        tree.args.get(key) is not None
+        for key in ("group", "having", "qualify")
+    ):
+
+        raise AnalyticalValidationError(
+            "The user requested a whole-dataset scalar "
+            "calculation, not a restricted or grouped result."
+        )
+
+
 def validate_analytical_completeness(question, sql):
 
     requirements = detect_requirements(question)
@@ -270,6 +440,10 @@ def validate_analytical_completeness(question, sql):
             isinstance(node, exp.Select) and node is not tree
             for node in tree.walk()
         )
+    )
+
+    validate_dataset_scope(
+        question, tree, simple_select
     )
 
     search_tree = (
