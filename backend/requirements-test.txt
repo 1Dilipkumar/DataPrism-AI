@@ -1,0 +1,3 @@
+# DataPrism AI - Test dependencies
+-r requirements.txt
+httpx==0.29.0

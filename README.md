@@ -1,240 +1,481 @@
-# DataPrism AI v1.0
+# DataPrism AI
 
-**See Beyond the Data.**
+### See Beyond the Data.
 
-Universal AI Data Intelligence Platform
+**A local-first, universal AI-powered data intelligence platform.**
+
+![Python](https://img.shields.io/badge/Python-3.12-blue)
+![React](https://img.shields.io/badge/React-19-61DAFB)
+![TypeScript](https://img.shields.io/badge/TypeScript-6-blue)
+![FastAPI](https://img.shields.io/badge/FastAPI-Backend-009688)
+![Ollama](https://img.shields.io/badge/AI-Ollama-black)
+![Tests](https://img.shields.io/badge/Regression_Tests-90%2F90-brightgreen)
+![Status](https://img.shields.io/badge/Deployment-Local-purple)
 
 ## Overview
 
-DataPrism AI, formerly Eclipse AI, is a local-first
-data intelligence platform that enables users to
-understand, clean, visualize and analyze datasets
-through natural-language conversations, interactive
-dashboards, SQL and predictive analytics.
+DataPrism AI transforms structured datasets into actionable
+analytical insights through natural-language conversations,
+interactive dashboards, SQL, statistical analysis and machine learning.
 
-## Core Features
+It combines deterministic analytical intelligence with locally hosted
+large language models, enabling users to explore data without
+requiring paid AI API services.
 
-- Interactive 3D application overview
-- Natural-language AI data analysis
-- Automatic dataset domain identification
-- CSV and Excel dataset ingestion
-- Conservative data cleaning and quality assessment
-- Domain-adaptive dashboards and filters
-- Secure read-only SQL Studio
-- Time-series forecasting
-- Anomaly detection
-- Correlation analysis
-- Regression and classification
-- PDF, Excel and JSON report generation
-- Persistent local dataset storage
-- Persistent conversation history
-- Automatic session restoration
-- One-click startup and shutdown
+Originally developed as SalesIQ and subsequently evolved through
+Eclipse AI, DataPrism AI extends the original sales-focused concept
+into a multi-domain data intelligence platform.
 
-## Supported Analytical Domains
+## Application Workspaces
 
-- Sales
-- Human Resources
-- Finance
-- Education
-- Healthcare
-- Marketing
-- Supply Chain
-- General Analytics
+| Workspace | Capabilities |
+| --- | --- |
+| Overview | System health, application information and animated intelligence core |
+| AI Chat | Natural-language analysis, contextual follow-ups and verified SQL results |
+| Data Hub | CSV and Excel uploads, dataset library and original/cleaned previews |
+| Data Quality | Missing values, duplicates, cleaning audit and recommendations |
+| Analytics | Adaptive dashboards, KPIs, interactive charts and filters |
+| SQL Studio | SQLite query editor, validation, results and visualization |
+| Predictive | Forecasting, anomaly detection, correlation and supervised learning |
+| Reports | Analytical report previews and PDF, Excel and JSON exports |
+| Settings | AI configuration information, storage, privacy and diagnostics |
 
-These domains have been validated using synthetic
-analytical test cases. Other datasets may require
-additional semantic clarification.
+## Core Capabilities
+
+- Automatic dataset profiling and domain identification.
+- Conservative data cleaning with original data preservation.
+- Domain-adaptive analytical dashboards.
+- Hybrid deterministic and LLM-assisted query planning.
+- Context-aware analytical conversations.
+- Read-only SQL validation and execution.
+- Automatic SQL repair for rejected analytical queries.
+- Statistical analysis, temporal comparisons and verified rankings.
+- Predictive analytics and machine learning.
+- Persistent datasets and conversation history.
+- Adaptive model memory management.
+- Reusable, memory-aware SQL database caching.
+- One-command application startup and shutdown.
+
+## Supported Domains
+
+| Domain | Example analytical applications |
+| --- | --- |
+| Sales | Orders, transactions, quantities and product performance |
+| Human Resources | Salary, employee distribution, tenure and attrition |
+| Finance | Expenses, transactions and account analysis |
+| Education | Student performance, subjects and scores |
+| Healthcare | Patient records and treatment costs |
+| Marketing | Campaigns, impressions, clicks and conversions |
+| Supply Chain | Suppliers, warehouses and operational metrics |
+| General Analytics | Custom structured datasets |
+
+Domain detection is heuristic and includes confidence indicators.
+Unfamiliar schemas and ambiguous business definitions may require
+clarification.
+
+## System Architecture
+
+```mermaid
+flowchart TD
+    U[User] --> UI[React and TypeScript Interface]
+    UI --> API[FastAPI Backend]
+
+    API --> D[Dataset Intelligence]
+    D --> C[Cleaning and Profiling]
+    C --> S[Persistent Local Storage]
+
+    API --> A[Conversational Intelligence]
+    A --> P[Deterministic Analytical Planner]
+    A --> L[Local LLM Provider]
+
+    L --> Q[Qwen 3.5 4B]
+    L --> F[Qwen 2.5 3B Fallback]
+
+    P --> V[Analytical and SQL Validation]
+    L --> V
+    V --> SQL[Read-only SQLite Engine]
+    S --> SQL
+    SQL --> R[Verified Query Results]
+    R --> UI
+
+    API --> ML[Predictive Analytics]
+    API --> REP[Reporting Engine]
+    ML --> UI
+    REP --> UI
+```
+
+## Hybrid AI Intelligence
+
+DataPrism AI prioritizes deterministic analytical planning
+for supported calculations before invoking a language model.
+
+| Engine | Responsibility |
+| --- | --- |
+| Deterministic intelligence | Supported aggregations, filtering, statistics and temporal analysis |
+| Qwen3.5 4B | Advanced natural-language SQL generation |
+| Qwen2.5 3B | Default general model and automatic provider fallback |
+| SQLGlot | SQL parsing and structural validation |
+| SQLite | Execution against the selected dataset |
+
+The application validates recognized analytical requirements
+before executing generated SQL.
+
+Invalid queries can be repaired through bounded retry attempts.
+Results are calculated using the dataset rather than relying
+on language-model arithmetic.
+
+Model attribution identifies whether a response was generated
+through deterministic intelligence or an actual local AI model.
+
+## Advanced Analytics
+
+Supported analytical operations include:
+
+- Record and distinct-entity counts.
+- Filtered sums, averages, minimums and maximums.
+- Grouped aggregations and categorical comparisons.
+- Contribution percentages.
+- Top and bottom rankings with tie handling.
+- Daily, monthly, quarterly and yearly aggregations.
+- Period-over-period comparisons and percentage growth.
+- Median, population and sample variance.
+- Population and sample standard deviation.
+- Verified descriptive insights for supported grouped results.
+
+Predictive functionality includes time-series forecasting,
+anomaly detection, correlation analysis, regression and classification.
+
+Predictive results require suitable data, appropriate assumptions
+and independent interpretation.
 
 ## Technology Stack
 
-Frontend:
-React, TypeScript, Vite, Tailwind CSS, Plotly,
-Three.js, React Three Fiber and CodeMirror.
+| Layer | Technologies |
+| --- | --- |
+| Frontend | React, TypeScript, Vite, Tailwind CSS |
+| Visualization | Plotly, Canvas 2D, Motion |
+| SQL Editor | CodeMirror |
+| Backend | Python, FastAPI, Uvicorn |
+| Data Processing | Pandas, NumPy |
+| SQL Intelligence | SQLite, SQLGlot |
+| Local AI | Ollama, Qwen3.5, Qwen2.5 |
+| Machine Learning | Scikit-learn, SciPy, Statsmodels |
+| Storage | Parquet, typed JSON, SQLite |
+| Reporting | ReportLab, OpenPyXL |
+| Monitoring | psutil |
+| Testing | Python unittest, FastAPI TestClient |
 
-Backend:
-Python 3.12, FastAPI, Pandas, NumPy,
-SQLite and SQLGlot.
+## Spectral Expansion
 
-Artificial Intelligence:
-Ollama with Qwen 2.5 3B.
+The animated DataPrism identity represents the transformation
+of raw data into multiple dimensions of analytical intelligence.
 
-Machine Learning:
-Scikit-learn and Statsmodels.
+The animation features mathematical 3D projection rendered
+using lightweight Canvas 2D, a rotating prism, spectral beams,
+branching particles and expanding orbital waves.
 
-Storage:
-Parquet, typed JSON, SQLite and original files.
+It supports visibility-aware rendering, reduced-motion preferences
+and AI activity-responsive animation speeds.
 
-Reporting:
-ReportLab and OpenPyXL.
+## Performance Benchmarks
+
+Measured during development on an Apple Silicon MacBook
+with 8 GB of RAM.
+
+| Benchmark | Original | Optimized |
+| --- | ---: | ---: |
+| SQL analysis, 100,000 records | 108.8 ms | 24.1 ms |
+| SQL analysis, 250,000 records | 170 ms | 71.2 ms |
+| Repeated live analytical query | 127.7 ms | 19.8 ms |
+| LLM input payload | 9,180 bytes | 4,615 bytes |
+| Average LLM prompt tokens | 1,351 | 754.7 |
+| Average prompt processing | 8.909 s | 4.811 s |
+| Average LLM response | 12.717 s | 11.515 s |
+| Main JavaScript bundle | 1,013.65 kB | 409.33 kB |
+| Plotly JavaScript bundle | 4,670.72 kB | 1,172.58 kB |
+
+Additional measured results:
+
+- 100,000-record upload and processing: 4.31 seconds.
+- Average deterministic live analytical response: 44.3 ms.
+- Available RAM recovered after model unloading: 1.69 GiB.
+- Spectral Expansion animation bundle: 4.41 kB.
+- Removed 51 unused dependency packages.
+
+These are development benchmarks from specific workloads,
+not guaranteed performance on every dataset or machine.
+Cold-start latency, memory pressure and query complexity
+can significantly affect response times.
 
 ## Installation
 
 ### Prerequisites
 
 - Python 3.12
-- Node.js and npm
-- Ollama
+- Node.js 24 and npm
 - Git
+- Ollama
+- Sufficient RAM and disk space for the selected local models
 
-### Clone the repository
+The application has been developed and tested primarily
+on Apple Silicon macOS with 8 GB RAM.
 
-    git clone https://github.com/1Dilipkumar/DataPrism-AI.git
-    cd DataPrism-AI
+### 1. Clone the repository
 
-### Configure the Python backend
+```bash
+git clone https://github.com/1Dilipkumar/DataPrism-AI.git
+cd DataPrism-AI
+```
 
-    python3.12 -m venv .venv-eclipse
-    source .venv-eclipse/bin/activate
-    python -m pip install --upgrade pip
-    python -m pip install -r backend/requirements.txt
+### 2. Configure the backend
 
-### Install frontend dependencies
+```bash
+python3.12 -m venv .venv-eclipse
+source .venv-eclipse/bin/activate
+python -m pip install --upgrade pip
+python -m pip install -r backend/requirements.txt
+```
 
-    cd frontend
-    npm ci
-    cd ..
+### 3. Install frontend dependencies
 
-### Configure local AI
+```bash
+cd frontend
+npm ci
+cd ..
+```
 
-Install Ollama from https://ollama.com and start it.
+### 4. Configure local AI
 
-    ollama pull qwen2.5:3b
+Install Ollama from https://ollama.com and ensure its service
+is running.
 
-The current default model is Qwen 2.5 3B.
+```bash
+ollama pull qwen2.5:3b
+ollama pull qwen3.5:4b
+```
+
 No paid AI API key is required.
 
-### Platform compatibility
+## Running the Application
 
-The existing launcher scripts target macOS.
-Windows and Linux installation have not yet
-been independently validated.
+From the project directory on macOS:
 
-### Branding transition
+```bash
+bash "Launch DataPrism AI.command"
+```
 
-DataPrism AI is the successor to Eclipse AI.
-Existing launcher names, internal identifiers and
-storage paths are retained to preserve compatibility
-with existing local data.
+| Service | Address |
+| --- | --- |
+| Application | http://127.0.0.1:5173 |
+| Backend | http://127.0.0.1:8000 |
+| Interactive API documentation | http://127.0.0.1:8000/docs |
+| Local AI service | http://127.0.0.1:11434 |
 
-## Launch Application
+### Manual startup
 
-From the project directory:
+Backend terminal:
 
-    ./"Launch DataPrism AI.command"
+```bash
+source .venv-eclipse/bin/activate
+python -m uvicorn backend.main:app --host 127.0.0.1 --port 8000
+```
 
-Application URL:
+Frontend terminal:
 
-    http://127.0.0.1:5173
+```bash
+cd frontend
+npm run dev
+```
 
-Backend API:
+### Stop the application
 
-    http://127.0.0.1:8000
+```bash
+bash "Stop DataPrism AI.command"
+```
 
-API Documentation:
+Saved datasets and conversations are preserved.
+Ollama remains available for other local applications.
 
-    http://127.0.0.1:8000/docs
+## Storage and Memory Management
 
-## Stop Application
+Default macOS storage directory:
 
-    ./"Stop DataPrism AI.command"
+```text
+~/Library/Application Support/Eclipse AI
+```
 
-Ollama remains running for other local applications.
+Legacy storage identifiers are intentionally retained to preserve
+compatibility with earlier local installations.
 
-## Local Storage
+The application supports:
 
-Default storage location:
+- Original uploaded file preservation.
+- Raw and cleaned dataset persistence.
+- Parquet storage with typed JSON fallback.
+- Persistent SQLite conversation history.
+- Automatic dataset and conversation restoration.
+- Bounded in-memory dataset and SQL caches.
+- Cache invalidation when dataset content changes.
+- Model unloading when available memory falls below the
+  configured internal threshold.
 
-    ~/Library/Application Support/Eclipse AI
-
-Datasets and conversations persist across restarts.
-
-Original uploaded files are preserved.
-Clearing the memory cache does not delete saved data.
+Clearing memory caches does not delete saved datasets.
 
 ## Application Limits
 
-- Maximum upload size: 25 MB
-- Maximum dataset rows: 250,000
-- Maximum dataset columns: 200
-- Maximum dataset cells: 5,000,000
-- Maximum stored datasets: 50
-- Dataset storage capacity: 2 GiB
-- Maximum saved conversations: 200
-- Maximum messages per conversation: 500
-- Maximum SQL result rows: 500
+| Resource | Limit |
+| --- | ---: |
+| Uploaded file size | 25 MB |
+| Dataset rows | 250,000 |
+| Dataset columns | 200 |
+| Dataset cells | 5,000,000 |
+| Stored datasets | 50 |
+| Dataset storage capacity | 2 GiB |
+| Saved conversations | 200 |
+| Messages per conversation | 500 |
+| SQL result rows | 500 |
+| Retained SQL database size | 32 MiB |
+| Reusable SQL cache dataset cells | 2,000,000 |
+| LLM context window | 4,096 tokens |
 
-## Validation Summary
+The row, column and cell limits apply together.
+The reusable SQL cache limit is separate from the dataset
+processing limit.
 
-- Final system verification: 21/21 passed
-- Advanced conversational tests: 7/7 passed
-- Cross-domain analytical responses:
-  21/21 correct after manual review
-- Adaptive storage format tests: 5/5 passed
-- Storage lifecycle tests: 4/4 passed
-- Cross-domain dashboard tests: 8/8 passed
-- Messy dataset tests: 12/12 passed
-- Local security regression tests: 26/26 passed
-- Frontend production build: successful
-- Startup and shutdown tests: successful
-- Persistent dataset and conversation restoration:
-  successful
+## Automated Testing
 
-## Performance
+The permanent regression suite contains 90 tests across
+five test modules.
 
-Main JavaScript bundle:
-Reduced from 1013.65 kB to 409.37 kB.
+| Test suite | Latest recorded result |
+| --- | ---: |
+| Analytical regression | 45/45 |
+| Dataset robustness | 15/15 |
+| Security and concurrency | 16/16 |
+| Storage reliability | 3/3 |
+| AI provider reliability | 11/11 |
+| Total | 90/90 |
 
-Plotly JavaScript bundle:
-Reduced from 4670.72 kB to 1172.58 kB.
+Additional development validation:
 
-Visualization modules are loaded on demand.
+- Live AI reliability: 5/5.
+- Final API and service checks: 12/12.
+- Synthetic domain identification: 8/8.
+- Phase 5 performance validation: 126/126 checks.
+- Actual Ollama model unloading: verified.
+- Frontend production build: successful.
+
+Run the permanent test suite from the repository root:
+
+```bash
+python -m unittest discover -s tests -v
+```
+
+Validate backend compilation:
+
+```bash
+python -m compileall -q backend
+```
+
+Build frontend production assets:
+
+```bash
+cd frontend
+npm run build
+```
+
+Automated tests use synthetic data, simulated provider failures
+and isolated temporary storage where appropriate.
 
 ## Security and Privacy
 
-- Local processing
-- Loopback-only application services
-- Read-only SQL execution
-- Browser origin validation
-- Trusted host validation
-- Original dataset preservation
-- No paid external AI API required
+DataPrism AI is currently intended for local, single-user operation.
+
+Existing protections include:
+
+- Loopback-bound application services.
+- Trusted host and browser origin validation.
+- Read-only SQL execution.
+- SQL parsing and restricted table access.
+- SQL result and execution resource limits.
+- Analytical validation for recognized query requirements.
+- Dataset and conversation identifier validation.
+- Original dataset preservation.
+- Local model inference without a required external AI API.
+
+Application-level encryption, multi-user authentication
+and public deployment isolation are not currently implemented.
+
+Do not expose the development services directly to the internet.
+
+## Project Structure
+
+```text
+DataPrism-AI/
+├── backend/
+│   ├── main.py
+│   ├── ai_provider.py
+│   ├── conversation_engine.py
+│   ├── analytical_planner.py
+│   ├── analytical_validator.py
+│   ├── semantic_engine.py
+│   ├── dataset_engine.py
+│   ├── dataset_manager.py
+│   ├── cleaning_engine.py
+│   ├── analytics_engine.py
+│   ├── analytics_intelligence.py
+│   ├── sql_engine.py
+│   ├── predictive_engine.py
+│   ├── report_engine.py
+│   ├── storage_engine.py
+│   ├── conversation_storage.py
+│   ├── system_engine.py
+│   └── requirements.txt
+├── frontend/
+│   ├── src/
+│   │   ├── components/
+│   │   ├── App.tsx
+│   │   ├── api.ts
+│   │   └── chartEngine.ts
+│   ├── package.json
+│   └── vite.config.ts
+├── tests/
+├── Launch DataPrism AI.command
+├── Stop DataPrism AI.command
+└── README.md
+```
 
 ## Known Limitations
 
-- Intended for single-user local operation.
-- Multi-user authentication is not implemented.
-- Application-level encryption is not implemented.
-- AI-generated analytical queries can contain errors.
+- AI-generated SQL can still contain semantic errors.
 - Analytical results should be independently verified.
-- Some specialized data types are unsupported.
-- Large visualization bundles remain.
-- Vite configuration contains a deprecation warning.
-- The launcher uses the frontend development server.
-- Not packaged as a standalone macOS executable.
-- Public commercial deployment requires further work.
+- Some complex business calculations require clarification.
+- Wide schemas may exceed the model context window.
+- Specialized data types may require preprocessing.
+- Large visualization modules remain loaded on demand.
+- Advanced models can create significant memory pressure.
+- Browser and platform compatibility testing is incomplete.
+- The current launcher uses a frontend development server.
+- Standalone desktop packaging is not yet implemented.
+- Public multi-user deployment requires additional security work.
 
 ## Release Status
 
-Version: 1.0
-Release type: Local application
-System verification: Passed
-Persistent storage verification: Passed
-Launcher verification: Passed from Terminal
+Current focus: preparation of the advanced local application release.
 
+The application has passed its recorded automated regression,
+performance and service validation checks. These results do not
+constitute a guarantee of universal correctness or production
+security certification.
 
+## Developer
 
-## Animated brand identity
+**Dilip Kumar Erelli**
 
-DataPrism AI features the Spectral Expansion animation:
+Project Developer
 
-- Rotating crystal with mathematical 3D projection.
-- Travelling white light and seven spectral beams.
-- Branching data particles and expanding orbital waves.
-- Lightweight Canvas rendering without additional dependencies.
-- Overview animation controls and reduced-motion support.
-- AI activity-responsive animation speed.
+GitHub: https://github.com/1Dilipkumar
 
-The existing virtual environment, local storage directory,
-and browser storage keys retain their legacy identifiers
-for backward compatibility.
+---
+
+**DataPrism AI — See Beyond the Data.**
