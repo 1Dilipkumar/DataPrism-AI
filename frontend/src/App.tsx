@@ -1243,7 +1243,9 @@ useEffect(() => {
                   transition={{ duration: 0.5 }}
                 >
 
-                  <PrismIntelligenceCore active={loading} />
+                  <div className="flex w-full items-center justify-center">
+                    <PrismIntelligenceCore active={loading} />
+                  </div>
 
                   <div className="welcome-eyebrow">
 
