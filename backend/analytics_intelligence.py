@@ -1,5 +1,5 @@
 
-"""Advanced adaptive analytics intelligence for Eclipse AI."""
+"""Advanced adaptive analytics intelligence for DataPrism AI."""
 
 from __future__ import annotations
 

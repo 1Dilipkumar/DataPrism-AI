@@ -1,5 +1,5 @@
 
-"""Read-only SQL intelligence engine for Eclipse AI."""
+"""Read-only SQL intelligence engine for DataPrism AI."""
 
 from __future__ import annotations
 

@@ -1,5 +1,5 @@
 
-"""Persistent local storage for Eclipse AI."""
+"""Persistent local storage for DataPrism AI."""
 
 from __future__ import annotations
 

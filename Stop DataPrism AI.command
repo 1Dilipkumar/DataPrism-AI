@@ -5,7 +5,7 @@ cd "$(dirname "$0")" || exit 1
 PROJECT_DIR="$(pwd)"
 
 echo "========================================"
-echo "         ECLIPSE AI SHUTDOWN"
+echo "         DATAPRISM AI SHUTDOWN"
 echo "========================================"
 
 stop_service() {

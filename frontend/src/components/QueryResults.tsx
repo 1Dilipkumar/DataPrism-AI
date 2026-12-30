@@ -118,7 +118,7 @@ function QueryResults({ result }: QueryResultsProps) {
     const link = document.createElement('a')
 
     link.href = url
-    link.download = 'eclipse-ai-query-results.csv'
+    link.download = 'dataprism-ai-query-results.csv'
 
     document.body.appendChild(link)
 

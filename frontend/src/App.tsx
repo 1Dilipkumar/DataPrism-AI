@@ -1,3 +1,5 @@
+import { lazy as prismLazy, Suspense as PrismSuspense } from 'react'
+const PrismLogo = prismLazy(() => import('./components/PrismLogo'))
 
 import {
   lazy,
@@ -134,7 +136,7 @@ function WorkspaceLoader() {
         </p>
 
         <p className="mt-2 text-xs text-slate-400">
-          Loading Eclipse intelligence modules...
+          Loading DataPrism intelligence modules...
         </p>
 
       </div>
@@ -195,66 +197,28 @@ interface ConversationItem extends ChatMessage {
 }
 
 
-// Eclipse brand logo
+// DataPrism AI animated brand identity
 
-function EclipseLogo() {
+function PrismBrandLogo({ active = false }: { active?: boolean }) {
   return (
-    <div className="eclipse-logo">
-      <div className="logo-shadow" />
-    </div>
+    <PrismSuspense fallback={<img src="/favicon.svg" alt="DataPrism AI" width={42} height={42} />}>
+      <PrismLogo compact active={active} />
+    </PrismSuspense>
+  )
+}
+
+function PrismIntelligenceCore({ active = false }: { active?: boolean }) {
+  return (
+    <PrismSuspense fallback={<img src="/favicon.svg" alt="DataPrism AI" width={120} height={120} />}>
+      <PrismLogo active={active} />
+    </PrismSuspense>
   )
 }
 
 
-// Animated Eclipse intelligence orb
+// Main DataPrism AI application
 
-function EclipseOrb() {
-  return (
-    <div className="orb-container" aria-hidden="true">
-
-      <motion.div
-        className="orb-halo"
-        animate={{
-          scale: [1, 1.12, 1],
-          opacity: [0.5, 0.9, 0.5],
-        }}
-        transition={{
-          duration: 5,
-          repeat: Infinity,
-          ease: 'easeInOut',
-        }}
-      />
-
-      <motion.div
-        className="orb-ring ring-one"
-        animate={{ rotate: 360 }}
-        transition={{
-          duration: 18,
-          repeat: Infinity,
-          ease: 'linear',
-        }}
-      />
-
-      <motion.div
-        className="orb-ring ring-two"
-        animate={{ rotate: -360 }}
-        transition={{
-          duration: 24,
-          repeat: Infinity,
-          ease: 'linear',
-        }}
-      />
-
-      <div className="orb-core" />
-
-    </div>
-  )
-}
-
-
-// Main Eclipse AI application
-
-function EclipseApplication() {
+function DataPrismApplication() {
 
   const [workspace, setWorkspace] = useState('Overview')
 
@@ -914,18 +878,18 @@ useEffect(() => {
 
         <div className="brand">
 
-          <EclipseLogo />
+          <PrismBrandLogo active={loading} />
 
           {!collapsed && (
 
             <div>
 
               <div className="brand-name">
-                ECLIPSE<span> AI</span>
+                DataPrism<span> AI</span>
               </div>
 
               <div className="brand-caption">
-                DATA INTELLIGENCE
+                SEE BEYOND THE DATA
               </div>
 
             </div>
@@ -1279,11 +1243,11 @@ useEffect(() => {
                   transition={{ duration: 0.5 }}
                 >
 
-                  <EclipseOrb />
+                  <PrismIntelligenceCore active={loading} />
 
                   <div className="welcome-eyebrow">
 
-                    UNIVERSAL DATA INTELLIGENCE
+                    UNIVERSAL SEE BEYOND THE DATA
 
                   </div>
 
@@ -1384,7 +1348,7 @@ useEffect(() => {
 
                         {message.role === 'assistant' ? (
 
-                          <EclipseLogo />
+                          <PrismBrandLogo active={loading} />
 
                         ) : (
 
@@ -1399,7 +1363,7 @@ useEffect(() => {
                         <div className="message-author">
 
                           {message.role === 'assistant'
-                            ? 'Eclipse AI'
+                            ? 'DataPrism AI'
                             : 'You'}
 
                         </div>
@@ -1470,7 +1434,7 @@ useEffect(() => {
                         className="animate-spin"
                       />
 
-                      Eclipse is processing your request...
+                      DataPrism is processing your request...
 
                     </div>
 
@@ -1520,7 +1484,7 @@ useEffect(() => {
               >
 
                 <textarea
-                  aria-label="Ask Eclipse AI"
+                  aria-label="Ask DataPrism AI"
                   placeholder={
                     activeDataset
                       ? `Ask about ${activeDataset.filename}...`
@@ -1672,7 +1636,7 @@ useEffect(() => {
 function App() {
   return (
     <Suspense fallback={<WorkspaceLoader />}>
-      <EclipseApplication />
+      <DataPrismApplication />
     </Suspense>
   )
 }

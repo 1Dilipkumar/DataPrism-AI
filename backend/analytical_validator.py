@@ -1,5 +1,5 @@
 
-"""Analytical completeness validation for Eclipse AI."""
+"""Analytical completeness validation for DataPrism AI."""
 
 from __future__ import annotations
 

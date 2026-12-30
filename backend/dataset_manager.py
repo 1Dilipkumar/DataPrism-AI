@@ -1,5 +1,5 @@
 
-"""Dataset ingestion and persistent management for Eclipse AI."""
+"""Dataset ingestion and persistent management for DataPrism AI."""
 
 from __future__ import annotations
 

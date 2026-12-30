@@ -12,7 +12,7 @@ mkdir -p "$LOG_DIR"
 clear
 
 echo "========================================"
-echo "             ECLIPSE AI"
+echo "             DATAPRISM AI"
 echo "   Universal Data Intelligence Assistant"
 echo "========================================"
 
@@ -90,12 +90,12 @@ wait_for_service \
     "Frontend" || exit 1
 
 echo ""
-echo "[4/4] Opening Eclipse AI..."
+echo "[4/4] Opening DataPrism AI..."
 
 open http://127.0.0.1:5173
 
 echo ""
 echo "========================================"
-echo " ECLIPSE AI IS READY"
+echo " DATAPRISM AI IS READY"
 echo " http://127.0.0.1:5173"
 echo "========================================"

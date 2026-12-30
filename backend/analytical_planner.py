@@ -1,5 +1,5 @@
 
-"""Advanced deterministic analytical planning for Eclipse AI."""
+"""Advanced deterministic analytical planning for DataPrism AI."""
 
 from __future__ import annotations
 

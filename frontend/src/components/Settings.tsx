@@ -620,7 +620,7 @@ export default function Settings({
         </h1>
 
         <p className="mt-2 text-sm text-slate-400">
-          Manage your Eclipse AI experience.
+          Manage your DataPrism AI experience.
         </p>
 
       </header>
@@ -688,7 +688,7 @@ export default function Settings({
 
               <SectionHeading
                 title="General"
-                description="Information about your Eclipse AI application."
+                description="Information about your DataPrism AI application."
               />
 
               <div className="mb-6 flex items-center gap-4 rounded-xl border border-violet-500/15 bg-violet-500/5 p-5">
@@ -700,7 +700,7 @@ export default function Settings({
                 <div>
 
                   <h3 className="font-semibold text-white">
-                    Eclipse AI
+                    DataPrism AI
                   </h3>
 
                   <p className="mt-1 text-sm text-slate-400">
@@ -855,7 +855,7 @@ export default function Settings({
 
               <SettingRow
                 label="Application theme"
-                description="Eclipse AI signature dark interface."
+                description="DataPrism AI signature dark interface."
               >
 
                 <span className="inline-flex items-center gap-2 rounded-lg border border-[#30313d] bg-[#0b0b0f] px-3 py-2">
@@ -1216,7 +1216,7 @@ export default function Settings({
 
               <SectionHeading
                 title="Privacy & Security"
-                description="Understand how Eclipse AI processes and protects your information."
+                description="Understand how DataPrism AI processes and protects your information."
               />
 
               <SettingRow
@@ -1462,7 +1462,7 @@ export default function Settings({
       </div>
 
       <footer className="border-t border-[#252734] py-4 text-xs text-slate-500">
-        Eclipse AI · Universal Data Intelligence
+        DataPrism AI · Universal Data Intelligence
       </footer>
 
     </section>

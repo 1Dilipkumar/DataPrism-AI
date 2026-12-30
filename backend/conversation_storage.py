@@ -1,5 +1,5 @@
 
-"""Persistent conversation management for Eclipse AI."""
+"""Persistent conversation management for DataPrism AI."""
 
 from __future__ import annotations
 

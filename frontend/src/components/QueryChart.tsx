@@ -453,7 +453,7 @@ function QueryChart({ result }: QueryChartProps) {
 
       format: 'png',
 
-      filename: 'eclipse-ai-visualization',
+      filename: 'dataprism-ai-visualization',
 
       scale: 2,
 

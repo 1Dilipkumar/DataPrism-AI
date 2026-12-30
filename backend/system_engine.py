@@ -403,7 +403,7 @@ def get_application_information():
 
     return {
         "application": {
-            "name": "Eclipse AI",
+            "name": "DataPrism AI",
             "description": (
                 "Universal Data Intelligence Platform"
             ),

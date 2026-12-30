@@ -181,7 +181,7 @@ export default function DataHub({
     if (busy) return
 
     const confirmed = window.confirm(
-      `Remove "${dataset.filename}" from Eclipse AI?`,
+      `Remove "${dataset.filename}" from DataPrism AI?`,
     )
 
     if (!confirmed) return
@@ -263,7 +263,7 @@ export default function DataHub({
           </h2>
 
           <p className="mb-5 text-sm text-zinc-400">
-            Eclipse AI automatically identifies your data structure.
+            DataPrism AI automatically identifies your data structure.
           </p>
 
           <input

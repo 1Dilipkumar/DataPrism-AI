@@ -4,13 +4,11 @@ import {
   lazy,
   Suspense,
   useEffect,
-  useRef,
   useState,
   type ReactNode,
 } from 'react'
 
 import { motion, useReducedMotion } from 'motion/react'
-import type { Group } from 'three'
 
 import {
   Activity,
@@ -45,167 +43,7 @@ import {
   type Dashboard,
 } from '../api'
 
-const IntelligenceCore = lazy(async () => {
-  const { Canvas, useFrame } =
-    await import('@react-three/fiber')
-
-  
-
-  function CoreScene() {
-    const core = useRef<Group>(null)
-    const rings = useRef<Group>(null)
-
-    useFrame((state, delta) => {
-      if (core.current) {
-        core.current.rotation.y += delta * 0.25
-        core.current.rotation.x =
-          Math.sin(state.clock.elapsedTime * 0.3) * 0.2
-      }
-
-      if (rings.current) {
-        rings.current.rotation.y -= delta * 0.15
-        rings.current.rotation.z += delta * 0.08
-      }
-    })
-
-    return (
-      <>
-        <ambientLight intensity={0.7} />
-
-        <pointLight
-          position={[4, 4, 4]}
-          color="#a78bfa"
-          intensity={25}
-        />
-
-        <pointLight
-          position={[-4, -2, 3]}
-          color="#e11d48"
-          intensity={18}
-        />
-
-        <group ref={core}>
-          <mesh>
-            <icosahedronGeometry args={[1.05, 2]} />
-
-            <meshStandardMaterial
-              color="#171225"
-              emissive="#4c1d95"
-              emissiveIntensity={0.4}
-              metalness={0.8}
-              roughness={0.25}
-            />
-          </mesh>
-
-          <mesh>
-            <icosahedronGeometry args={[1.09, 2]} />
-
-            <meshBasicMaterial
-              color="#a78bfa"
-              wireframe
-              transparent
-              opacity={0.42}
-            />
-          </mesh>
-
-          <mesh>
-            <icosahedronGeometry args={[1.35, 1]} />
-
-            <meshBasicMaterial
-              color="#e11d48"
-              wireframe
-              transparent
-              opacity={0.14}
-            />
-          </mesh>
-        </group>
-
-        <group ref={rings}>
-          {[0, 1, 2].map((index) => (
-            <mesh
-              key={index}
-              rotation={[
-                index * Math.PI / 3,
-                index * Math.PI / 4,
-                index * Math.PI / 6,
-              ]}
-            >
-              <torusGeometry
-                args={[
-                  1.65 + index * 0.15,
-                  0.012,
-                  8,
-                  80,
-                ]}
-              />
-
-              <meshBasicMaterial
-                color={
-                  index === 1
-                    ? '#e11d48'
-                    : '#8b5cf6'
-                }
-                transparent
-                opacity={0.8}
-              />
-            </mesh>
-          ))}
-
-          {Array.from({ length: 12 }, (_, index) => {
-            const angle =
-              index * Math.PI * 2 / 12
-
-            return (
-              <mesh
-                key={index}
-                position={[
-                  Math.cos(angle) * 1.85,
-                  Math.sin(angle) * 1.85,
-                  Math.sin(angle * 2) * 0.45,
-                ]}
-              >
-                <sphereGeometry
-                  args={[0.035, 8, 8]}
-                />
-
-                <meshBasicMaterial
-                  color={
-                    index % 3 === 0
-                      ? '#e11d48'
-                      : '#c4b5fd'
-                  }
-                />
-              </mesh>
-            )
-          })}
-        </group>
-      </>
-    )
-  }
-
-  function IntelligenceCoreCanvas() {
-    return (
-      <Canvas
-        camera={{
-          position: [0, 0, 6.5],
-          fov: 45,
-        }}
-        dpr={[1, 1.5]}
-        gl={{
-          antialias: true,
-          alpha: true,
-          powerPreference: 'low-power',
-        }}
-      >
-        <CoreScene />
-      </Canvas>
-    )
-  }
-
-  return {
-    default: IntelligenceCoreCanvas,
-  }
-})
+const IntelligenceCore = lazy(() => import('./PrismLogo'))
 
 // --------------------------------------------------
 // TYPES
@@ -286,29 +124,6 @@ function getGreeting() {
 // STATIC FALLBACK FOR THE 3D CORE
 // --------------------------------------------------
 
-function StaticCore() {
-  return (
-    <div className="relative flex h-full w-full items-center justify-center">
-
-      <div className="absolute h-48 w-48 rounded-full bg-violet-600/10 blur-3xl" />
-
-      <div className="absolute h-48 w-48 rotate-45 rounded-full border border-violet-500/30" />
-
-      <div className="absolute h-40 w-56 -rotate-45 rounded-[50%] border border-rose-500/30" />
-
-      <div className="absolute h-56 w-40 rotate-45 rounded-[50%] border border-violet-400/30" />
-
-      <div className="relative flex h-28 w-28 items-center justify-center rounded-full border border-violet-400/40 bg-[#151020] shadow-[0_0_60px_#8b5cf630]">
-
-        <BrainCircuit
-          size={48}
-          className="text-violet-400"
-        />
-
-      </div>
-    </div>
-  )
-}
 
 class CoreErrorBoundary extends Component<
   { children: ReactNode },
@@ -326,7 +141,7 @@ class CoreErrorBoundary extends Component<
 
   render() {
     if (this.state.failed) {
-      return <StaticCore />
+      return <img src="/favicon.svg" alt="DataPrism AI" style={{ width: 120, height: 120, margin: "auto" }} />
     }
 
     return this.props.children
@@ -389,7 +204,7 @@ function StatusIndicator({
 
 const actions = [
   {
-    title: 'Ask Eclipse AI',
+    title: 'Ask DataPrism AI',
     description:
       'Explore your data using natural language.',
     workspace: 'AI Chat',
@@ -750,7 +565,7 @@ useEffect(() => {
 
           <p className="mt-2 text-sm text-slate-400">
 
-            Welcome to your Eclipse AI workspace.
+            Welcome to your DataPrism AI workspace.
 
           </p>
         </div>
@@ -853,16 +668,16 @@ useEffect(() => {
 
           <div className="relative flex min-h-[300px] flex-col items-center justify-center">
 
-            <div className="h-[300px] w-full max-w-[450px]">
+            <div className="flex h-[300px] w-full max-w-[450px] items-center justify-center">
 
               {showAnimation ? (
                 <CoreErrorBoundary>
-                  <Suspense fallback={<StaticCore />}>
+                  <Suspense fallback={<img src="/favicon.svg" alt="DataPrism AI" style={{ width: 120, height: 120, margin: "auto" }} />}>
                     <IntelligenceCore />
                   </Suspense>
                 </CoreErrorBoundary>
               ) : (
-                <StaticCore />
+                <img src="/favicon.svg" alt="DataPrism AI" style={{ width: 120, height: 120, margin: "auto" }} />
               )}
 
             </div>
@@ -871,7 +686,7 @@ useEffect(() => {
 
               <span className="text-[10px] uppercase tracking-[0.25em] text-slate-500">
 
-                Eclipse intelligence core
+                DataPrism intelligence core
 
               </span>
 
@@ -1536,7 +1351,7 @@ useEffect(() => {
 
         <span className="text-xs text-slate-500">
 
-          Eclipse AI · Universal Data Intelligence
+          DataPrism AI · Universal Data Intelligence
 
         </span>
 

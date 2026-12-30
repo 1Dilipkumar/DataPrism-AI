@@ -1,5 +1,5 @@
 
-"""Universal, conservative data cleaning for Eclipse AI."""
+"""Universal, conservative data cleaning for DataPrism AI."""
 
 from __future__ import annotations
 

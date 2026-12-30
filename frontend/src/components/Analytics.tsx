@@ -1438,7 +1438,7 @@ export default function Analytics({
 
           <div>
             <h2 className="font-semibold text-white">
-              Explore with Eclipse AI
+              Explore with DataPrism AI
             </h2>
 
             <p className="mt-1 text-xs text-slate-500">

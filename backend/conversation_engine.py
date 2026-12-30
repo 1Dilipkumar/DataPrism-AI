@@ -1,5 +1,5 @@
 
-"""Conversational intelligence engine for Eclipse AI."""
+"""Conversational intelligence engine for DataPrism AI."""
 
 from __future__ import annotations
 
@@ -34,7 +34,7 @@ MAX_REPAIR_ATTEMPTS = 2
 
 
 SYSTEM_IDENTITY = """
-You are Eclipse AI, a professional universal data
+You are DataPrism AI, a professional universal data
 intelligence assistant.
 
 You help users understand datasets across sales,
@@ -248,7 +248,7 @@ def general_response(intent):
     if intent == "greeting":
 
         return (
-            "Hello! I'm Eclipse AI, your universal "
+            "Hello! I'm DataPrism AI, your universal "
             "data intelligence assistant. Upload a dataset "
             "or ask me a question about your existing data. "
             "I can help you discover insights, identify "
@@ -263,7 +263,7 @@ def general_response(intent):
         )
 
     return (
-        "I'm Eclipse AI. I can help you understand "
+        "I'm DataPrism AI. I can help you understand "
         "uploaded datasets, inspect data quality, "
         "calculate metrics, compare categories and "
         "answer analytical questions using your data."

@@ -6,7 +6,7 @@ import type { PlotParams } from 'react-plotly.js'
 
 
 // ==================================================
-// ECLIPSE AI — LIGHTWEIGHT VISUALIZATION ENGINE
+// DATAPRISM AI — LIGHTWEIGHT VISUALIZATION ENGINE
 // ==================================================
 
 import Plotly from 'plotly.js/lib/core'

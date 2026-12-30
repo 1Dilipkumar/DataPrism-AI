@@ -1,5 +1,5 @@
 
-"""Universal dataset profiling and semantic discovery for Eclipse AI."""
+"""Universal dataset profiling and semantic discovery for DataPrism AI."""
 
 from __future__ import annotations
 

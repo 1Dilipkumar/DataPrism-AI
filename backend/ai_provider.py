@@ -1,5 +1,5 @@
 
-"""Local AI provider for Eclipse AI."""
+"""Local AI provider for DataPrism AI."""
 
 import os
 from functools import lru_cache

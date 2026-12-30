@@ -269,7 +269,7 @@ export function getErrorMessage(error: unknown): string {
 
     if (!error.response) {
       return (
-        'Unable to connect to the Eclipse AI backend. ' +
+        'Unable to connect to the DataPrism AI backend. ' +
         'Please check whether the FastAPI server is running.'
       )
     }

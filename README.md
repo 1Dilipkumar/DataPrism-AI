@@ -121,7 +121,7 @@ with existing local data.
 
 From the project directory:
 
-    ./"Launch Eclipse AI.command"
+    ./"Launch DataPrism AI.command"
 
 Application URL:
 
@@ -137,7 +137,7 @@ API Documentation:
 
 ## Stop Application
 
-    ./"Stop Eclipse AI.command"
+    ./"Stop DataPrism AI.command"
 
 Ollama remains running for other local applications.
 
@@ -222,3 +222,19 @@ System verification: Passed
 Persistent storage verification: Passed
 Launcher verification: Passed from Terminal
 
+
+
+## Animated brand identity
+
+DataPrism AI features the Spectral Expansion animation:
+
+- Rotating crystal with mathematical 3D projection.
+- Travelling white light and seven spectral beams.
+- Branching data particles and expanding orbital waves.
+- Lightweight Canvas rendering without additional dependencies.
+- Overview animation controls and reduced-motion support.
+- AI activity-responsive animation speed.
+
+The existing virtual environment, local storage directory,
+and browser storage keys retain their legacy identifiers
+for backward compatibility.

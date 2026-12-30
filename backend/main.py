@@ -9,7 +9,7 @@ from uuid import UUID
 
 
 app = FastAPI(
-    title="Eclipse AI",
+    title="DataPrism AI",
     description="Universal AI-powered Data Intelligence Platform",
     version="1.0.0-dev",
     docs_url="/docs",
@@ -85,7 +85,7 @@ async def local_security_middleware(request, call_next):
 @app.get("/")
 def root():
     return {
-        "application": "Eclipse AI",
+        "application": "DataPrism AI",
         "tagline": "Transform any dataset into actionable intelligence",
         "version": "1.0.0-dev",
         "status": "online",
@@ -97,7 +97,7 @@ def root():
 def health_check():
     return {
         "status": "healthy",
-        "service": "Eclipse AI Backend",
+        "service": "DataPrism AI Backend",
         "timestamp": datetime.now(timezone.utc).isoformat(),
     }
 
@@ -105,7 +105,7 @@ def health_check():
 @app.get("/api/capabilities")
 def capabilities():
     return {
-        "platform": "Eclipse AI",
+        "platform": "DataPrism AI",
         "planned_domains": [
             "Sales",
             "Human Resources",
@@ -313,7 +313,7 @@ def remove_dataset(dataset_id: str):
 
 
 # ---------------------------------------------------------
-# ECLIPSE AI CONVERSATIONAL API
+# DATAPRISM AI CONVERSATIONAL API
 # ---------------------------------------------------------
 
 from typing import Literal
@@ -411,11 +411,11 @@ async def chat_with_eclipse(request: ChatRequest):
 
         raise HTTPException(
             status_code=500,
-            detail="Eclipse AI could not process the request."
+            detail="DataPrism AI could not process the request."
         ) from error
 
 # =========================================================
-# ECLIPSE AI — DYNAMIC DASHBOARD FILTERING
+# DATAPRISM AI — DYNAMIC DASHBOARD FILTERING
 # =========================================================
 
 import pandas as pd
@@ -749,7 +749,7 @@ def filter_dataset_dashboard(
         PROCESSING_LOCK.release()
 
 # =========================================================
-# ECLIPSE AI — SQL STUDIO API
+# DATAPRISM AI — SQL STUDIO API
 # =========================================================
 
 from backend.sql_engine import (
@@ -897,7 +897,7 @@ def execute_studio_query(
         PROCESSING_LOCK.release()
 
 # ==================================================
-# ECLIPSE AI - PREDICTIVE INTELLIGENCE API
+# DATAPRISM AI - PREDICTIVE INTELLIGENCE API
 # ==================================================
 
 from backend.predictive_engine import (
@@ -998,7 +998,7 @@ def execute_predictive_analysis(
         raise HTTPException(
             status_code=429,
             detail=(
-                "Eclipse AI is processing another "
+                "DataPrism AI is processing another "
                 "analytical request. Please try again."
             ),
         )
@@ -1681,7 +1681,7 @@ def release_dataset_cache():
         raise HTTPException(
             status_code=429,
             detail=(
-                "Eclipse AI is currently processing data. "
+                "DataPrism AI is currently processing data. "
                 "Please try again shortly."
             ),
         )
@@ -2099,7 +2099,7 @@ def send_conversation_message(
                 raise HTTPException(
                     status_code=429,
                     detail=(
-                        "Eclipse AI is currently processing "
+                        "DataPrism AI is currently processing "
                         "another request. Please try again."
                     ),
                 )

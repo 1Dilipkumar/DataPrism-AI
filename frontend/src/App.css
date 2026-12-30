@@ -1,6 +1,6 @@
 
 /* =========================================
-   ECLIPSE AI — APPLICATION DESIGN SYSTEM
+   DATAPRISM AI — APPLICATION DESIGN SYSTEM
    ========================================= */
 
 #root {
@@ -58,32 +58,6 @@
   font-size: 8px;
   letter-spacing: 2.2px;
   color: var(--text-muted);
-}
-
-.eclipse-logo {
-  position: relative;
-  width: 35px;
-  height: 35px;
-  flex-shrink: 0;
-  overflow: hidden;
-  border-radius: 50%;
-  background: linear-gradient(
-    145deg,
-    #ff6b81,
-    #e11d48 45%,
-    #750f38
-  );
-  box-shadow: 0 0 22px #e11d4830;
-}
-
-.logo-shadow {
-  position: absolute;
-  width: 32px;
-  height: 32px;
-  border-radius: 50%;
-  top: -5px;
-  right: -6px;
-  background: #101117;
 }
 
 .sidebar-section {
@@ -890,7 +864,7 @@
   }
 }
 /* =========================================
-   ECLIPSE AI — CHAT LAYOUT REFINEMENT
+   DATAPRISM AI — CHAT LAYOUT REFINEMENT
    ========================================= */
 
 .chat-workspace {
@@ -1052,7 +1026,7 @@
   }
 }
 /* ==================================================
-   ECLIPSE AI — PERSISTENT CHAT EXPERIENCE
+   DATAPRISM AI — PERSISTENT CHAT EXPERIENCE
    ================================================== */
 
 /* Conversation workspace sizing */
@@ -1174,4 +1148,43 @@ div:has(> aside[aria-label="Conversation history"])
     scroll-behavior: auto !important;
     transition-duration: 0.01ms !important;
   }
+}
+
+
+/* DataPrism AI — Spectral brand identity */
+
+.brand-name {
+  font-size: 19px;
+  font-weight: 800;
+  letter-spacing: -0.65px;
+  white-space: nowrap;
+  background: linear-gradient(
+    110deg,
+    #f8fafc,
+    #c4b5fd,
+    #67e8f9
+  );
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+.brand-name span {
+  color: #a78bfa;
+  -webkit-text-fill-color: #a78bfa;
+}
+
+.brand-caption {
+  font-size: 7px;
+  letter-spacing: 1.4px;
+  color: #94a3b8;
+  white-space: nowrap;
+}
+
+.brand {
+  gap: 8px;
+}
+
+.brand canvas {
+  display: block;
 }

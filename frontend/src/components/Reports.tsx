@@ -418,7 +418,7 @@ function ReportPreview({
 
             <div>
               <div className="text-sm font-bold tracking-[0.2em]">
-                ECLIPSE AI
+                DATAPRISM AI
               </div>
 
               <div className="text-[10px] tracking-widest text-[#64748b]">
@@ -661,7 +661,7 @@ function ReportPreview({
         )}
 
         <footer className="border-t border-[#e2e8f0] pt-5 text-xs text-[#64748b]">
-          Eclipse AI · Locally generated intelligence
+          DataPrism AI · Locally generated intelligence
           report · Version {report.report_version}
         </footer>
 
@@ -1313,7 +1313,7 @@ export default function Reports({
           className="text-emerald-500"
         />
 
-        Eclipse AI Reporting Engine
+        DataPrism AI Reporting Engine
         {' · '}
         Version {capabilities?.version || '1.0'}
         {' · '}

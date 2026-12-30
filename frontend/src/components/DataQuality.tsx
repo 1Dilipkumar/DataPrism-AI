@@ -1117,7 +1117,7 @@ export default function DataQuality({
 
       <p className="pb-4 text-center text-xs text-zinc-500">
 
-        Eclipse AI · Data Quality Intelligence ·
+        DataPrism AI · Data Quality Intelligence ·
         Original data preservation
 
       </p>

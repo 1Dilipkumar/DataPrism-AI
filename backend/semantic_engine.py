@@ -1,5 +1,5 @@
 
-"""Deterministic semantic intelligence for Eclipse AI."""
+"""Deterministic semantic intelligence for DataPrism AI."""
 
 from __future__ import annotations
 

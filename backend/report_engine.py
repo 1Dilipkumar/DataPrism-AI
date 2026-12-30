@@ -41,7 +41,7 @@ from openpyxl.chart import BarChart, LineChart, Reference
 
 REPORT_VERSION = "1.0"
 
-BRAND = "ECLIPSE AI"
+BRAND = "DATAPRISM AI"
 
 PURPLE = "#7C3AED"
 DARK = "#13141C"
@@ -1062,7 +1062,7 @@ def export_pdf(report):
         canvas.drawString(
             18 * mm,
             11 * mm,
-            "Eclipse AI | Locally generated report",
+            "DataPrism AI | Locally generated report",
         )
 
         canvas.drawRightString(

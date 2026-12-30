@@ -1,6 +1,6 @@
 
 """
-Eclipse AI - Predictive Intelligence Engine
+DataPrism AI - Predictive Intelligence Engine
 
 Domain-independent statistical analysis,
 forecasting and supervised machine learning.
