@@ -12,6 +12,7 @@ from backend.ai_provider import (
     generate_response,
     AIProviderError,
     AI_MODEL,
+    ADVANCED_MODEL,
 )
 
 from backend.dataset_engine import understand_dataset
@@ -74,7 +75,7 @@ def detect_intent(question):
     core = re.sub(
         r"^(?:hello|hi|hey|good morning|"
         r"good afternoon|good evening)"
-        r"\b\s*(?:eclipse(?: ai)?\b)?\s*",
+        r"\b\s*(?:(?:dataprism|eclipse)(?: ai)?\b)?\s*",
         "",
         normalized,
         count=1,
@@ -400,7 +401,20 @@ SQL RULES:
 23. Preserve relevant filters and conversational context.
 24. Do not silently omit a requested calculation.
 25. If a calculation is ambiguous, ask for clarification.
-26. Return JSON only, without markdown."""
+26. Use the correct analytical grain.
+    Counting orders is different from summing quantities.
+27. Match categorical values to the correct dimension.
+    Do not confuse product names with product categories.
+28. Preserve known categorical values exactly.
+    For case-insensitive text filters, use COLLATE NOCASE
+    when appropriate.
+29. For percentages, identify the correct numerator
+    and denominator before generating SQL.
+30. Do not invent categorical values or filter conditions.
+31. Use COUNT(*) for record counts and COUNT(DISTINCT ...)
+    for unique entities when the schema supports it.
+32. Perform numerical calculations inside SQL.
+33. Return JSON only, without markdown."""
 
     payload = {
         "question": question,
@@ -435,6 +449,9 @@ SQL RULES:
         ],
         temperature=0,
         max_tokens=1024,
+        model=ADVANCED_MODEL,
+        think=False,
+        allow_fallback=True,
     )
 
     plan = extract_json(response)

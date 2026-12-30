@@ -1,84 +1,208 @@
+"""Adaptive local AI provider for DataPrism AI."""
 
-"""Local AI provider for DataPrism AI."""
-
+import json
+import logging
 import os
-from functools import lru_cache
+import time
+import threading
+import urllib.request
+import urllib.error
 
-from openai import OpenAI, OpenAIError
 
+logger = logging.getLogger(__name__)
 
 AI_MODEL = os.getenv(
-    "ECLIPSE_AI_MODEL",
+    "DATAPRISM_AI_MODEL",
+    os.getenv("ECLIPSE_AI_MODEL", "qwen2.5:3b")
+)
+
+ADVANCED_MODEL = os.getenv(
+    "DATAPRISM_ADVANCED_MODEL",
+    "qwen3.5:4b"
+)
+
+FALLBACK_MODEL = os.getenv(
+    "DATAPRISM_FALLBACK_MODEL",
     "qwen2.5:3b"
 )
 
 AI_BASE_URL = "http://127.0.0.1:11434/v1"
+OLLAMA_URL = "http://127.0.0.1:11434"
+
+CONTEXT_SIZE = 4096
+REQUEST_TIMEOUT = 120
+
+MODEL_LOCK = threading.RLock()
 
 
 class AIProviderError(Exception):
-    """Raised when the AI provider cannot complete a request."""
+    """Raised when the local AI provider fails."""
     pass
 
 
-@lru_cache(maxsize=1)
-def get_client():
+def _request(path, payload=None, timeout=REQUEST_TIMEOUT):
 
-    return OpenAI(
-        base_url=AI_BASE_URL,
-        api_key="ollama",
-        timeout=120.0,
-        max_retries=1,
+    data = (
+        json.dumps(payload).encode("utf-8")
+        if payload is not None
+        else None
     )
+
+    request = urllib.request.Request(
+        OLLAMA_URL + path,
+        data=data,
+        headers={"Content-Type": "application/json"}
+    )
+
+    try:
+        with urllib.request.urlopen(
+            request,
+            timeout=timeout
+        ) as response:
+            return json.load(response)
+
+    except (OSError, ValueError) as error:
+        raise AIProviderError(
+            "Unable to communicate with the local AI model."
+        ) from error
+
+
+def _available_models():
+
+    result = _request("/api/tags", timeout=5)
+
+    return [
+        model.get("name", model.get("model"))
+        for model in result.get("models", [])
+    ]
+
+
+def _prepare_model(model):
+
+    managed_models = {
+        AI_MODEL,
+        ADVANCED_MODEL,
+        FALLBACK_MODEL,
+    }
+
+    running = _request("/api/ps", timeout=5)
+
+    for entry in running.get("models", []):
+
+        active = entry.get("name", entry.get("model"))
+
+        if active in managed_models and active != model:
+
+            _request(
+                "/api/generate",
+                {
+                    "model": active,
+                    "keep_alive": 0
+                },
+                timeout=30
+            )
+
+
+def _generate(
+    messages,
+    model,
+    temperature,
+    max_tokens,
+    think=False
+):
+
+    _prepare_model(model)
+
+    start = time.perf_counter()
+
+    payload = {
+        "model": model,
+        "messages": messages,
+        "stream": False,
+        "think": think,
+        "keep_alive": "2m",
+        "options": {
+            "num_ctx": CONTEXT_SIZE,
+            "num_predict": max_tokens,
+            "temperature": temperature,
+        }
+    }
+
+    response = _request("/api/chat", payload)
+
+    answer = response.get("message", {}).get("content", "")
+
+    if not answer or not answer.strip():
+        raise AIProviderError(
+            "The AI model returned an empty response."
+        )
+
+    elapsed = time.perf_counter() - start
+
+    logger.info(
+        "AI model=%s duration=%.2fs tokens=%s completion=%s",
+        model,
+        elapsed,
+        response.get("eval_count", 0),
+        response.get("done_reason", "unknown")
+    )
+
+    return answer.strip()
 
 
 def generate_response(
     messages,
     temperature=0.2,
     max_tokens=1024,
+    model=None,
+    think=False,
+    allow_fallback=True
 ):
 
     if not messages:
         raise ValueError("Messages cannot be empty.")
 
-    try:
+    selected_model = model or AI_MODEL
 
-        response = get_client().chat.completions.create(
-            model=AI_MODEL,
-            messages=messages,
-            temperature=temperature,
-            max_tokens=max_tokens,
-        )
+    with MODEL_LOCK:
 
-        if not response.choices:
-            raise AIProviderError(
-                "The AI model returned no response."
+        try:
+            return _generate(
+                messages,
+                selected_model,
+                temperature,
+                max_tokens,
+                think
             )
 
-        answer = response.choices[0].message.content
+        except AIProviderError:
 
-        if not answer or not answer.strip():
-            raise AIProviderError(
-                "The AI model returned an empty response."
+            if (
+                not allow_fallback
+                or selected_model == FALLBACK_MODEL
+            ):
+                raise
+
+            logger.warning(
+                "Model %s failed. Switching to %s.",
+                selected_model,
+                FALLBACK_MODEL
             )
 
-        return answer.strip()
-
-    except OpenAIError as error:
-
-        raise AIProviderError(
-            "Unable to communicate with the local AI model."
-        ) from error
+            return _generate(
+                messages,
+                FALLBACK_MODEL,
+                temperature,
+                max_tokens,
+                False
+            )
 
 
 def provider_status():
 
     try:
 
-        models = get_client().models.list()
-
-        available_models = [
-            model.id for model in models.data
-        ]
+        available_models = _available_models()
 
         return {
             "provider": "Ollama",
@@ -89,13 +213,23 @@ def provider_status():
                 else "model_unavailable"
             ),
             "available_models": available_models,
+            "advanced_model": ADVANCED_MODEL,
+            "advanced_available": (
+                ADVANCED_MODEL in available_models
+            ),
+            "fallback_model": FALLBACK_MODEL,
+            "context_size": CONTEXT_SIZE,
         }
 
-    except OpenAIError:
+    except AIProviderError:
 
         return {
             "provider": "Ollama",
             "model": AI_MODEL,
             "status": "offline",
             "available_models": [],
+            "advanced_model": ADVANCED_MODEL,
+            "advanced_available": False,
+            "fallback_model": FALLBACK_MODEL,
+            "context_size": CONTEXT_SIZE,
         }
